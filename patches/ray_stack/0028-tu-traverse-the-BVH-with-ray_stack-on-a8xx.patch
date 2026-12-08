@@ -1,7 +1,7 @@
-From 71a11a405bdba43ed56521222c140692bb3bc6e9 Mon Sep 17 00:00:00 2001
+From ce1e430ed6298a92a378bf2b74223f6ad8d23018 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sun, 22 Nov 2026 14:06:20 +0200
-Subject: [PATCH 28/28] tu: traverse the BVH with ray_stack on a8xx
+Subject: [PATCH 28/33] tu: traverse the BVH with ray_stack on a8xx
 
 Follow the stock driver: one ray_stack step per visited node replaces
 the software stack, its watermark and parent pointer fallback, and the
@@ -462,7 +462,7 @@ index 931f4ce12c1..2f154825221 100644
              case nir_intrinsic_rq_terminate:
                 lower_rq_terminate(&builder, query_ht, intrinsic);
 diff --git a/src/freedreno/vulkan/tu_rt_pipeline.cc b/src/freedreno/vulkan/tu_rt_pipeline.cc
-index 68d0b77d1e4..173bfa5566e 100644
+index 0617b6cec86..e940062b1fb 100644
 --- a/src/freedreno/vulkan/tu_rt_pipeline.cc
 +++ b/src/freedreno/vulkan/tu_rt_pipeline.cc
 @@ -1080,7 +1080,11 @@ rt_create_shader(struct tu_device *dev, nir_shader *nir,
@@ -475,14 +475,14 @@ index 68d0b77d1e4..173bfa5566e 100644
 +    */
 +   NIR_PASS(_, nir, tu_nir_lower_ray_queries,
 +            dev->compiler->info->props.has_ray_stack);
-    NIR_PASS(_, nir, nir_split_var_copies);
     NIR_PASS(_, nir, nir_lower_var_copies);
     NIR_PASS(_, nir, nir_opt_copy_prop_vars);
+ 
 diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
-index aab8f8f67fe..391d25aab19 100644
+index 4b4b83468cb..18c25749013 100644
 --- a/src/freedreno/vulkan/tu_shader.cc
 +++ b/src/freedreno/vulkan/tu_shader.cc
-@@ -274,9 +274,17 @@ tu_spirv_to_nir(struct tu_device *dev,
+@@ -273,9 +273,17 @@ tu_spirv_to_nir(struct tu_device *dev,
     nir_shader_gather_info(nir, nir_shader_get_entrypoint(nir));
  
     if (nir->info.ray_queries > 0) {
@@ -500,7 +500,7 @@ index aab8f8f67fe..391d25aab19 100644
 +      NIR_PASS(_, nir, tu_nir_lower_ray_queries, use_ray_stack);
     }
  
-    NIR_PASS(_, nir, nir_split_var_copies);
+    NIR_PASS(_, nir, nir_lower_var_copies);
 diff --git a/src/freedreno/vulkan/tu_shader.h b/src/freedreno/vulkan/tu_shader.h
 index b086d23fff2..ca9c2878805 100644
 --- a/src/freedreno/vulkan/tu_shader.h

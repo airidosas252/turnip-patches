@@ -1,7 +1,7 @@
-From b580463376787ba03c25de8766c5e879e12ab1e5 Mon Sep 17 00:00:00 2001
+From 9a3d8defe1919ff18426cb949727e5ee1f30051f Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sat, 21 Nov 2026 10:15:54 +0200
-Subject: [PATCH 11/20] tu: add VK_KHR_ray_tracing_pipeline behind
+Subject: [PATCH 11/33] tu: add VK_KHR_ray_tracing_pipeline behind
  TU_EXPERIMENTAL=rt_pipeline
 
 Ray tracing pipelines on A8XX, built on the existing ray query traversal
@@ -35,7 +35,7 @@ a lot of memory while compiling). Keep it behind TU_EXPERIMENTAL=rt_pipeline.
  src/freedreno/ir3/ir3_lower_spill.c           |   89 +
  src/freedreno/isa/ir3-cat6.xml                |   14 +-
  src/freedreno/vulkan/meson.build              |    2 +
- src/freedreno/vulkan/tu_cmd_buffer.cc         |  504 ++++-
+ src/freedreno/vulkan/tu_cmd_buffer.cc         |  506 ++++-
  src/freedreno/vulkan/tu_cmd_buffer.h          |   26 +-
  src/freedreno/vulkan/tu_common.h              |    2 +-
  src/freedreno/vulkan/tu_device.cc             |   54 +
@@ -43,23 +43,23 @@ a lot of memory while compiling). Keep it behind TU_EXPERIMENTAL=rt_pipeline.
  .../vulkan/tu_nir_lower_ray_query.cc          |   20 +
  src/freedreno/vulkan/tu_pipeline.cc           |    3 +
  src/freedreno/vulkan/tu_pipeline.h            |   92 +
- src/freedreno/vulkan/tu_rt_pipeline.cc        | 1884 +++++++++++++++++
+ src/freedreno/vulkan/tu_rt_pipeline.cc        | 1883 +++++++++++++++++
  src/freedreno/vulkan/tu_rt_pipeline.h         |  212 ++
  src/freedreno/vulkan/tu_rt_separate.cc        | 1489 +++++++++++++
  src/freedreno/vulkan/tu_shader.cc             |  187 +-
  src/freedreno/vulkan/tu_shader.h              |  106 +-
  src/freedreno/vulkan/tu_util.cc               |    1 +
  src/freedreno/vulkan/tu_util.h                |    1 +
- 21 files changed, 4689 insertions(+), 30 deletions(-)
+ 21 files changed, 4690 insertions(+), 30 deletions(-)
  create mode 100644 src/freedreno/vulkan/tu_rt_pipeline.cc
  create mode 100644 src/freedreno/vulkan/tu_rt_pipeline.h
  create mode 100644 src/freedreno/vulkan/tu_rt_separate.cc
 
 diff --git a/src/freedreno/ir3/ir3.h b/src/freedreno/ir3/ir3.h
-index fda7dd12932..5e82c28c087 100644
+index e4f22b9057f..dec0a2a35a2 100644
 --- a/src/freedreno/ir3/ir3.h
 +++ b/src/freedreno/ir3/ir3.h
-@@ -492,6 +492,7 @@ struct ir3_instruction {
+@@ -497,6 +497,7 @@ struct ir3_instruction {
           int iim_val;       /* for ldgb/stgb, # of components */
           unsigned d    : 3; /* for ldc, component offset */
           bool typed    : 1;
@@ -67,7 +67,7 @@ index fda7dd12932..5e82c28c087 100644
           unsigned base : 3;
           ir3_shfl_mode shfl_mode : 3;
        } cat6;
-@@ -2312,6 +2313,7 @@ int ir3_sched(struct ir3 *ir);
+@@ -2328,6 +2329,7 @@ int ir3_sched(struct ir3 *ir);
  
  struct ir3_context;
  bool ir3_postsched(struct ir3 *ir, struct ir3_shader_variant *v);
@@ -98,10 +98,10 @@ index 07a7ac225d8..f5ee4bf835a 100644
     atomic->barrier_conflict = IR3_BARRIER_BUFFER_R | IR3_BARRIER_BUFFER_W;
     atomic->dsts[0]->wrmask = MASK(intr->def.bit_size == 64 ? 2 : 1);
 diff --git a/src/freedreno/ir3/ir3_compiler_nir.c b/src/freedreno/ir3/ir3_compiler_nir.c
-index 7a157b6234d..72a0f3c6def 100644
+index 09ed384cc22..81849945b12 100644
 --- a/src/freedreno/ir3/ir3_compiler_nir.c
 +++ b/src/freedreno/ir3/ir3_compiler_nir.c
-@@ -6169,6 +6169,11 @@ ir3_compile_shader_nir(struct ir3_compiler *compiler,
+@@ -6221,6 +6221,11 @@ ir3_compile_shader_nir(struct ir3_compiler *compiler,
  
     IR3_PASS(ir, ir3_remove_noop_subreg_moves);
     IR3_PASS(ir, ir3_postsched, so);
@@ -262,18 +262,18 @@ index 9f4094bb727..6a6bc6c0f54 100644
    'tu_suballoc.cc',
    'tu_subsampled_image.cc',
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index e392c5772d2..f0fde2c53ca 100644
+index 7fb459cf2d4..acfd39f1828 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -25,6 +25,7 @@
- #include "tu_image.h"
+@@ -26,6 +26,7 @@
  #include "tu_knl.h"
  #include "tu_perfetto.h"
+ #include "tu_query_pool.h"
 +#include "tu_rt_pipeline.h"
  #include "tu_scratch_ram.h"
  #include "tu_subsampled_image.h"
  #include "tu_tile_config.h"
-@@ -4361,6 +4362,10 @@ tu_cmd_buffer_destroy(struct vk_command_buffer *vk_cmd_buffer)
+@@ -4449,6 +4450,10 @@ tu_cmd_buffer_destroy(struct vk_command_buffer *vk_cmd_buffer)
     mtx_unlock(&cmd_buffer->device->vis_stream_suballocator_mtx);
  
     util_dynarray_fini(&cmd_buffer->vis_stream_bos);
@@ -284,7 +284,7 @@ index e392c5772d2..f0fde2c53ca 100644
     util_dynarray_fini(&cmd_buffer->vis_stream_cs_bos);
  
     vk_command_buffer_finish(&cmd_buffer->vk);
-@@ -4460,6 +4465,10 @@ tu_reset_cmd_buffer(struct vk_command_buffer *vk_cmd_buffer,
+@@ -4548,6 +4553,10 @@ tu_reset_cmd_buffer(struct vk_command_buffer *vk_cmd_buffer,
     mtx_unlock(&cmd_buffer->device->vis_stream_suballocator_mtx);
  
     util_dynarray_clear(&cmd_buffer->vis_stream_bos);
@@ -295,7 +295,7 @@ index e392c5772d2..f0fde2c53ca 100644
     util_dynarray_clear(&cmd_buffer->vis_stream_cs_bos);
  }
  
-@@ -4860,10 +4869,10 @@ tu_dirty_desc_sets(struct tu_cmd_buffer *cmd,
+@@ -4950,10 +4959,10 @@ tu_dirty_desc_sets(struct tu_cmd_buffer *cmd,
  {
     if (pipelineBindPoint == VK_PIPELINE_BIND_POINT_COMPUTE) {
        cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_DESC_SETS;
@@ -308,7 +308,7 @@ index e392c5772d2..f0fde2c53ca 100644
  }
  
  template <chip CHIP>
-@@ -5035,6 +5044,12 @@ tu_CmdBindDescriptorSets2KHR(
+@@ -5126,6 +5135,12 @@ tu_CmdBindDescriptorSets2KHR(
        tu_bind_descriptor_sets<CHIP>(cmd, pBindDescriptorSetsInfo,
                                      VK_PIPELINE_BIND_POINT_GRAPHICS);
     }
@@ -321,7 +321,7 @@ index e392c5772d2..f0fde2c53ca 100644
  }
  TU_GENX(tu_CmdBindDescriptorSets2KHR);
  
-@@ -5100,6 +5115,12 @@ tu_CmdSetDescriptorBufferOffsets2EXT(
+@@ -5192,6 +5207,12 @@ tu_CmdSetDescriptorBufferOffsets2EXT(
        tu_set_descriptor_buffer_offsets(cmd, pSetDescriptorBufferOffsetsInfo,
                                         VK_PIPELINE_BIND_POINT_GRAPHICS);
     }
@@ -334,7 +334,7 @@ index e392c5772d2..f0fde2c53ca 100644
  }
  
  static void
-@@ -5146,6 +5167,13 @@ tu_CmdBindDescriptorBufferEmbeddedSamplers2EXT(
+@@ -5238,6 +5259,13 @@ tu_CmdBindDescriptorBufferEmbeddedSamplers2EXT(
           cmd, pBindDescriptorBufferEmbeddedSamplersInfo,
           VK_PIPELINE_BIND_POINT_GRAPHICS);
     }
@@ -348,7 +348,7 @@ index e392c5772d2..f0fde2c53ca 100644
  }
  
  static VkResult
-@@ -5230,6 +5258,12 @@ tu_CmdPushDescriptorSet2KHR(
+@@ -5322,6 +5350,12 @@ tu_CmdPushDescriptorSet2KHR(
        tu_push_descriptor_set<CHIP>(cmd, pPushDescriptorSetInfo,
                                     VK_PIPELINE_BIND_POINT_GRAPHICS);
     }
@@ -361,7 +361,7 @@ index e392c5772d2..f0fde2c53ca 100644
  }
  TU_GENX(tu_CmdPushDescriptorSet2KHR);
  
-@@ -5642,6 +5676,14 @@ tu_CmdBindPipeline(VkCommandBuffer commandBuffer,
+@@ -5734,6 +5768,14 @@ tu_CmdBindPipeline(VkCommandBuffer commandBuffer,
        return;
     }
  
@@ -376,7 +376,7 @@ index e392c5772d2..f0fde2c53ca 100644
     assert(pipelineBindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS);
  
     struct tu_graphics_pipeline *gfx_pipeline = tu_pipeline_to_graphics(pipeline);
-@@ -6014,7 +6056,8 @@ vk2tu_access(VkAccessFlags2 flags, VkAccessFlags3KHR flags2,
+@@ -6107,7 +6149,8 @@ vk2tu_access(VkAccessFlags2 flags, VkAccessFlags3KHR flags2,
      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | \
      VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | \
      VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT | \
@@ -386,7 +386,7 @@ index e392c5772d2..f0fde2c53ca 100644
  
  
     if (gfx_read_access(flags, stages,
-@@ -9937,8 +9980,26 @@ struct tu_dispatch_info
+@@ -10090,8 +10133,26 @@ struct tu_dispatch_info
      */
     VkDeviceAddress indirect;
  
@@ -413,7 +413,7 @@ index e392c5772d2..f0fde2c53ca 100644
  };
  
  static inline struct ir3_driver_params_cs
-@@ -10162,11 +10223,12 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10328,11 +10389,12 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
     struct tu_shader *shader =
        mesh ? info->mesh_shader : cmd->state.shaders[MESA_SHADER_COMPUTE];
     const VkPipelineBindPoint desc_bind_point =
@@ -429,7 +429,7 @@ index e392c5772d2..f0fde2c53ca 100644
  
     /* We don't use draw states for dispatches, so the bound pipeline
      * could be overwritten by reg stomping in a renderpass or blit.
-@@ -10178,6 +10240,16 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10344,6 +10406,16 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
        cmd->state.mesh_native_cs_dirty = false;
     }
  
@@ -446,7 +446,7 @@ index e392c5772d2..f0fde2c53ca 100644
     /* There appears to be a HW bug where in some rare circumstances it appears
      * to accidentally use the FS instrlen instead of the CS instrlen, which
      * affects all known gens. Based on various experiments it appears that the
-@@ -10194,7 +10266,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10360,7 +10432,7 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
      * See https://gitlab.freedesktop.org/mesa/mesa/-/issues/5892
      */
     if (emit_instrlen_workaround) {
@@ -455,7 +455,7 @@ index e392c5772d2..f0fde2c53ca 100644
        tu_emit_event_write<CHIP>(cmd, cs, FD_LABEL);
     }
  
-@@ -10227,6 +10299,29 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10393,6 +10465,29 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
  
     tu_set_render_mode<CHIP>(cs, {RM6_COMPUTE});
  
@@ -485,7 +485,7 @@ index e392c5772d2..f0fde2c53ca 100644
     const uint16_t *local_size = shader->variant->local_size;
     const uint32_t *num_groups = info->blocks;
  
-@@ -11041,6 +11136,400 @@ tu_CmdDispatchIndirect(VkCommandBuffer commandBuffer,
+@@ -11212,6 +11307,402 @@ tu_CmdDispatchIndirect(VkCommandBuffer commandBuffer,
  }
  TU_GENX(tu_CmdDispatchIndirect);
  
@@ -518,7 +518,8 @@ index e392c5772d2..f0fde2c53ca 100644
 +   /* The command is read by the shader, not by the CP as the barriers that
 +    * made it visible assume.
 +    */
-+   tu_flush_for_access<CHIP>(&cmd->state.cache, TU_ACCESS_NONE, TU_ACCESS_UCHE_READ);
++   tu_flush_for_access<CHIP>(cmd->device, &cmd->state.cache, TU_ACCESS_NONE,
++                             TU_ACCESS_UCHE_READ);
 +
 +   tu_cs_emit_state_ib(&cmd->cs, prepass.mesh_shader->state);
 +   tu_dispatch<CHIP>(cmd, &prepass);
@@ -526,9 +527,10 @@ index e392c5772d2..f0fde2c53ca 100644
 +   /* The launch UBO is read by the shader, or by the CP. */
 +   BITMASK_ENUM(tu_cmd_access_mask) dst_access =
 +      TU_ACCESS_UCHE_READ | TU_ACCESS_CCHE_READ | TU_ACCESS_SYSMEM_READ;
-+   tu_flush_for_access<CHIP>(&cmd->state.cache, TU_ACCESS_UCHE_WRITE, dst_access);
-+   tu_flush_for_stage<CHIP>(&cmd->state.cache, TU_STAGE_BR, TU_STAGE_BV_CP,
-+                            false);
++   tu_flush_for_access<CHIP>(cmd->device, &cmd->state.cache,
++                             TU_ACCESS_UCHE_WRITE, dst_access);
++   tu_flush_for_stage<CHIP>(cmd->device, &cmd->state.cache, TU_STAGE_BR,
++                            TU_STAGE_BV_CP, false);
 +}
 +
 +/* The scratch BO of the AQE launches, big enough for `size` bytes, with a
@@ -886,7 +888,7 @@ index e392c5772d2..f0fde2c53ca 100644
  void
  tu_dispatch_unaligned(VkCommandBuffer commandBuffer,
                        uint32_t x, uint32_t y, uint32_t z)
-@@ -11385,6 +11874,7 @@ tu_barrier(struct tu_cmd_buffer *cmd,
+@@ -11556,6 +12047,7 @@ tu_barrier(struct tu_cmd_buffer *cmd,
           VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
           VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT |
           VK_PIPELINE_STAGE_2_TASK_SHADER_BIT_EXT |
@@ -895,7 +897,7 @@ index e392c5772d2..f0fde2c53ca 100644
           VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT))) {
        cache->flush_bits |= TU_CMD_FLAG_CACHE_CLEAN;
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
-index 6bac976c0b7..e4b85bf20d9 100644
+index f4b40f459fa..e0bb34c4041 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.h
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.h
 @@ -499,6 +499,22 @@ struct tu_cmd_state
@@ -919,9 +921,9 @@ index 6bac976c0b7..e4b85bf20d9 100644
 +   struct tu_rt_aqe *rt_aqe;
 +   struct tu_bo *rt_aqe_bo;
  
-    struct tu_program_state program;
+    const struct tu_program_state *program;
  
-@@ -731,6 +747,9 @@ struct tu_cmd_buffer
+@@ -739,6 +755,9 @@ struct tu_cmd_buffer
     struct tu_vis_stream_patchpoint vis_stream_count_patchpoint;
     struct util_dynarray vis_stream_patchpoints;
     struct util_dynarray vis_stream_bos;
@@ -931,7 +933,7 @@ index 6bac976c0b7..e4b85bf20d9 100644
     struct util_dynarray vis_stream_cs_bos;
  
     struct util_dynarray cb_control_points;
-@@ -924,7 +943,12 @@ static inline struct tu_descriptor_state *
+@@ -934,7 +953,12 @@ static inline struct tu_descriptor_state *
  tu_get_descriptors_state(struct tu_cmd_buffer *cmd_buffer,
                           VkPipelineBindPoint bind_point)
  {
@@ -946,7 +948,7 @@ index 6bac976c0b7..e4b85bf20d9 100644
  
  template <chip CHIP>
 diff --git a/src/freedreno/vulkan/tu_common.h b/src/freedreno/vulkan/tu_common.h
-index dfa46d8b359..2fe4ecf4a06 100644
+index 16a58e3a5bf..e4ed9be8e92 100644
 --- a/src/freedreno/vulkan/tu_common.h
 +++ b/src/freedreno/vulkan/tu_common.h
 @@ -106,7 +106,7 @@
@@ -959,10 +961,10 @@ index dfa46d8b359..2fe4ecf4a06 100644
  #define TU_TEXEL_BUFFER_MAX_WIDTH (1u << 14)
  #define TU_TEXEL_BUFFER_MAX_HEIGHT (1u << 14)
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index cb64a5ec168..11ac5cff38e 100644
+index c0c47040ed5..85e43e92e96 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -276,6 +276,7 @@ get_device_extensions(const struct tu_physical_device *device,
+@@ -283,6 +283,7 @@ get_device_extensions(const struct tu_physical_device *device,
        .KHR_performance_query = (TU_DEBUG(PERFC) || TU_DEBUG(PERFCRAW)) && device->is_perf_cntr_selectable,
        .KHR_pipeline_executable_properties = true,
        .KHR_pipeline_library = true,
@@ -970,7 +972,7 @@ index cb64a5ec168..11ac5cff38e 100644
  #ifdef TU_USE_WSI_PLATFORM
        .KHR_present_id = true,
        .KHR_present_id2 = true,
-@@ -285,6 +286,7 @@ get_device_extensions(const struct tu_physical_device *device,
+@@ -292,6 +293,7 @@ get_device_extensions(const struct tu_physical_device *device,
        .KHR_push_descriptor = true,
        .KHR_ray_query = has_raytracing,
        .KHR_ray_tracing_maintenance1 = has_raytracing,
@@ -978,15 +980,15 @@ index cb64a5ec168..11ac5cff38e 100644
        .KHR_relaxed_block_layout = true,
        .KHR_robustness2 = true,
        .KHR_sampler_mirror_clamp_to_edge = true,
-@@ -385,6 +387,7 @@ get_device_extensions(const struct tu_physical_device *device,
+@@ -392,6 +394,7 @@ get_device_extensions(const struct tu_physical_device *device,
        .EXT_physical_device_drm = !is_kgsl(device->instance),
        .EXT_pipeline_creation_cache_control = true,
        .EXT_pipeline_creation_feedback = true,
 +      .EXT_pipeline_library_group_handles = TU_EXPERIMENTAL(RT_PIPELINE) && has_raytracing,
+       .EXT_pipeline_robustness = true,
  #ifdef TU_USE_WSI_PLATFORM
        .EXT_present_timing = has_calibrated_timestamps,
- #endif
-@@ -884,6 +887,17 @@ tu_get_features(struct tu_physical_device *pdevice,
+@@ -892,6 +895,17 @@ tu_get_features(struct tu_physical_device *pdevice,
  
     /* VK_KHR_ray_tracing_maintenance1 */
     features->rayTracingMaintenance1 = true;
@@ -1004,7 +1006,7 @@ index cb64a5ec168..11ac5cff38e 100644
  
     /* VK_KHR_robustness2 */
     features->robustBufferAccess2 = true;
-@@ -1702,6 +1716,16 @@ tu_get_properties(struct tu_physical_device *pdevice,
+@@ -1710,6 +1724,16 @@ tu_get_properties(struct tu_physical_device *pdevice,
     props->maxDescriptorSetUpdateAfterBindAccelerationStructures = max_descriptor_set_size;
     props->minAccelerationStructureScratchOffsetAlignment = 128;
  
@@ -1021,7 +1023,7 @@ index cb64a5ec168..11ac5cff38e 100644
     /* VK_EXT_conservative_rasterization */
     props->primitiveOverestimationSize = 0.5 + 1 / 256.;
     props->maxExtraPrimitiveOverestimationSize = 0.5;
-@@ -2730,6 +2754,31 @@ tu_cs_dbg_stomp_regs(struct tu_cs *cs,
+@@ -2755,6 +2779,31 @@ tu_cs_dbg_stomp_regs(struct tu_cs *cs,
     }
  }
  
@@ -1053,7 +1055,7 @@ index cb64a5ec168..11ac5cff38e 100644
  static void
  tu_init_dbg_reg_stomper(struct tu_device *device)
  {
-@@ -3218,6 +3267,8 @@ tu_CreateDevice(VkPhysicalDevice physicalDevice,
+@@ -3243,6 +3292,8 @@ tu_CreateDevice(VkPhysicalDevice physicalDevice,
        }
     }
  
@@ -1062,7 +1064,7 @@ index cb64a5ec168..11ac5cff38e 100644
     result = tu_init_empty_shaders(device);
     if (result != VK_SUCCESS) {
        vk_startup_errorf(device->instance, result, "empty shaders");
-@@ -3483,6 +3534,9 @@ tu_DestroyDevice(VkDevice _device, const VkAllocationCallbacks *pAllocator)
+@@ -3496,6 +3547,9 @@ tu_DestroyDevice(VkDevice _device, const VkAllocationCallbacks *pAllocator)
     if (device->mesh_native_bo)
        tu_bo_finish(device, device->mesh_native_bo);
  
@@ -1073,10 +1075,10 @@ index cb64a5ec168..11ac5cff38e 100644
  
     tu_destroy_empty_shaders(device);
 diff --git a/src/freedreno/vulkan/tu_device.h b/src/freedreno/vulkan/tu_device.h
-index 704d83daa01..ec9912c55e8 100644
+index 184cdc38c72..0bd3a16a387 100644
 --- a/src/freedreno/vulkan/tu_device.h
 +++ b/src/freedreno/vulkan/tu_device.h
-@@ -313,6 +313,13 @@ struct tu_pvtmem_bo {
+@@ -308,6 +308,13 @@ struct tu_pvtmem_bo {
  
  struct tu_virtio_device;
  
@@ -1090,7 +1092,7 @@ index 704d83daa01..ec9912c55e8 100644
  struct tu_device
  {
     struct vk_device vk;
-@@ -391,6 +398,21 @@ struct tu_device
+@@ -386,6 +393,21 @@ struct tu_device
  
     struct tu_shader *empty_tcs, *empty_tes, *empty_gs, *empty_fs, *empty_fs_fdm;
     struct tu_shader *mesh_prefix;
@@ -1151,10 +1153,10 @@ index d03a9670f41..931f4ce12c1 100644
     nir_def *origin = intr->src[4].ssa;
     nir_def *tmin = intr->src[5].ssa;
 diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
-index 8e6abd2e214..b173bcf16f2 100644
+index d3b54066a37..81d55b29922 100644
 --- a/src/freedreno/vulkan/tu_pipeline.cc
 +++ b/src/freedreno/vulkan/tu_pipeline.cc
-@@ -4816,6 +4816,9 @@ tu_pipeline_finish(struct tu_pipeline *pipeline,
+@@ -4836,6 +4836,9 @@ tu_pipeline_finish(struct tu_pipeline *pipeline,
        vk_free2(&dev->vk.alloc, alloc, library->state_data);
     }
  
@@ -1283,10 +1285,10 @@ index 3101e1df526..1218fd088c7 100644
                                   VkOffset2D common_bin_offset);
 diff --git a/src/freedreno/vulkan/tu_rt_pipeline.cc b/src/freedreno/vulkan/tu_rt_pipeline.cc
 new file mode 100644
-index 00000000000..68d0b77d1e4
+index 00000000000..0617b6cec86
 --- /dev/null
 +++ b/src/freedreno/vulkan/tu_rt_pipeline.cc
-@@ -0,0 +1,1884 @@
+@@ -0,0 +1,1883 @@
 +/*
 + * SPDX-License-Identifier: MIT
 + */
@@ -2370,7 +2372,6 @@ index 00000000000..68d0b77d1e4
 +   nir_shader_gather_info(nir, nir_shader_get_entrypoint(nir));
 +   NIR_PASS(_, nir, nir_lower_global_vars_to_local);
 +   NIR_PASS(_, nir, tu_nir_lower_ray_queries);
-+   NIR_PASS(_, nir, nir_split_var_copies);
 +   NIR_PASS(_, nir, nir_lower_var_copies);
 +   NIR_PASS(_, nir, nir_opt_copy_prop_vars);
 +
@@ -4885,10 +4886,10 @@ index 00000000000..176605ee2d5
 +   return pieces;
 +}
 diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
-index 10c0390f209..aab8f8f67fe 100644
+index a881ce11988..4b4b83468cb 100644
 --- a/src/freedreno/vulkan/tu_shader.cc
 +++ b/src/freedreno/vulkan/tu_shader.cc
-@@ -241,6 +241,13 @@ tu_spirv_to_nir(struct tu_device *dev,
+@@ -240,6 +240,13 @@ tu_spirv_to_nir(struct tu_device *dev,
        nir_print_shader(nir, stderr);
     }
  
@@ -4902,8 +4903,8 @@ index 10c0390f209..aab8f8f67fe 100644
     NIR_PASS(_, nir, nir_lower_global_vars_to_local);
  
     /* Older glslang missing bf6efd0316d8 ("SPV: Fix #2293: keep relaxed
-@@ -275,7 +282,12 @@ tu_spirv_to_nir(struct tu_device *dev,
-    NIR_PASS(_, nir, nir_split_var_copies);
+@@ -273,7 +280,12 @@ tu_spirv_to_nir(struct tu_device *dev,
+ 
     NIR_PASS(_, nir, nir_lower_var_copies);
  
 +   /* The payload of a ray tracing shader is a temporary, but it has to keep
@@ -4915,7 +4916,7 @@ index 10c0390f209..aab8f8f67fe 100644
              nir_var_function_temp | nir_var_shader_temp | nir_var_mem_shared);
     NIR_PASS(_, nir, nir_opt_copy_prop_vars);
     NIR_PASS(_, nir, nir_opt_combine_stores, nir_var_all);
-@@ -1545,7 +1557,8 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
+@@ -1543,7 +1555,8 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
              uint32_t read_only_input_attachments,
              bool dynamic_renderpass,
              VkShaderStageFlags vk_stage,
@@ -4925,7 +4926,7 @@ index 10c0390f209..aab8f8f67fe 100644
  {
     /* Allocate driver params as early as possible as a workaround for the
      * following case:
-@@ -1577,7 +1590,12 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
+@@ -1575,7 +1588,12 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
        gather_push_constants(shader, tu_shader);
        const_state->push_consts.type = IR3_PUSH_CONSTS_SHARED_PREAMBLE;
     } else if (const_state->push_consts.type == IR3_PUSH_CONSTS_PER_STAGE) {
@@ -4939,7 +4940,7 @@ index 10c0390f209..aab8f8f67fe 100644
     } else if (const_state->push_consts.type ==
              IR3_PUSH_CONSTS_SHARED_PREAMBLE) {
        /* Disable pushing constants for this stage if none were loaded in the
-@@ -1585,7 +1603,7 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
+@@ -1583,7 +1601,7 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
         * is often the case under zink, then we could additionally skip
         * emitting SP_SHARED_CONSTANT_GFX entirely.
         */
@@ -4948,7 +4949,7 @@ index 10c0390f209..aab8f8f67fe 100644
           const_state->push_consts = (struct tu_push_constant_range) {};
     }
  
-@@ -1692,6 +1710,17 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
+@@ -1690,6 +1708,17 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
  
     ir3_const_alloc(const_allocs, IR3_CONST_ALLOC_INLINE_UNIFORM_ADDRS, ldgk_consts, 1);
  
@@ -4966,7 +4967,7 @@ index 10c0390f209..aab8f8f67fe 100644
     if (dev->physical_device->compiler_options.enable_ssbo_emulation ||
         (dev->physical_device->compiler_options.enable_texel_buffer_emulation &&
          !dev->compiler->info->props.has_resbase)) {
-@@ -3282,18 +3311,16 @@ tu6_emit_variant(struct tu_cs *cs,
+@@ -3271,18 +3300,16 @@ tu6_emit_variant(struct tu_cs *cs,
     tu6_emit_xs_constants(cs, stage, xs, binary_iova);
  }
  
@@ -4994,7 +4995,7 @@ index 10c0390f209..aab8f8f67fe 100644
     /* There is a substantial memory footprint from private memory BOs being
      * allocated on a per-pipeline basis and it isn't required as the same
      * BO can be utilized by multiple pipelines as long as they have the
-@@ -3337,14 +3364,43 @@ tu_setup_pvtmem(struct tu_device *dev,
+@@ -3328,14 +3355,43 @@ tu_setup_pvtmem(struct tu_device *dev,
     config->per_fiber_size = pvtmem_bo->per_fiber_size;
     config->per_sp_size = pvtmem_bo->per_sp_size;
  
@@ -5040,7 +5041,7 @@ index 10c0390f209..aab8f8f67fe 100644
  static uint64_t
  tu_upload_variant(struct tu_cs *cs,
                    const struct ir3_shader_variant *variant)
-@@ -3454,6 +3510,7 @@ tu_upload_shader(struct tu_device *dev,
+@@ -3445,6 +3501,7 @@ tu_upload_shader(struct tu_device *dev,
     tu_cs_init_suballoc(&shader->cs, dev, &shader->bo);
  
     uint64_t iova = tu_upload_variant(&shader->cs, v);
@@ -5048,7 +5049,7 @@ index 10c0390f209..aab8f8f67fe 100644
     uint64_t binning_iova = tu_upload_variant(&shader->cs, binning);
     uint64_t safe_const_iova = tu_upload_variant(&shader->cs, safe_const);
     uint64_t safe_const_binning_iova = tu_upload_variant(&shader->cs, safe_const_binning);
-@@ -3538,6 +3595,87 @@ tu_upload_shader(struct tu_device *dev,
+@@ -3529,6 +3586,87 @@ tu_upload_shader(struct tu_device *dev,
     return VK_SUCCESS;
  }
  
@@ -5136,7 +5137,7 @@ index 10c0390f209..aab8f8f67fe 100644
  static bool
  tu_shader_serialize(struct vk_pipeline_cache_object *object,
                      struct blob *blob);
-@@ -3905,7 +4043,9 @@ tu_shader_create(struct tu_device *dev,
+@@ -3900,7 +4038,9 @@ tu_shader_create(struct tu_device *dev,
     }
  
     struct ir3_const_allocations const_allocs = {};
@@ -5147,7 +5148,7 @@ index 10c0390f209..aab8f8f67fe 100644
        const_allocs.max_const_offset_vec4 =
           MAX2(TU_MESH_NATIVE_CONSTS_VEC4, info->native_const_vec4);
        nir->info.num_ubos = MAX2(nir->info.num_ubos, info->native_ubos);
-@@ -3914,8 +4054,9 @@ tu_shader_create(struct tu_device *dev,
+@@ -3909,8 +4049,9 @@ tu_shader_create(struct tu_device *dev,
              key->read_only_input_attachments, key->dynamic_renderpass,
              key->task ? VK_SHADER_STAGE_TASK_BIT_EXT :
              key->mesh ? VK_SHADER_STAGE_MESH_BIT_EXT :
@@ -5158,7 +5159,7 @@ index 10c0390f209..aab8f8f67fe 100644
  
     nir_shader_gather_info(nir, nir_shader_get_entrypoint(nir));
  
-@@ -4730,6 +4871,12 @@ tu_init_empty_shaders(struct tu_device *dev)
+@@ -4722,6 +4863,12 @@ tu_init_empty_shaders(struct tu_device *dev)
           goto out;
     }
  
@@ -5171,7 +5172,7 @@ index 10c0390f209..aab8f8f67fe 100644
     return VK_SUCCESS;
  
  out:
-@@ -4745,6 +4892,8 @@ out:
+@@ -4737,6 +4884,8 @@ out:
        vk_pipeline_cache_object_unref(&dev->vk, &dev->empty_fs_fdm->base);
     if (dev->mesh_prefix)
        vk_pipeline_cache_object_unref(&dev->vk, &dev->mesh_prefix->base);
@@ -5180,7 +5181,7 @@ index 10c0390f209..aab8f8f67fe 100644
     return result;
  }
  
-@@ -4758,6 +4907,8 @@ tu_destroy_empty_shaders(struct tu_device *dev)
+@@ -4750,6 +4899,8 @@ tu_destroy_empty_shaders(struct tu_device *dev)
     vk_pipeline_cache_object_unref(&dev->vk, &dev->empty_fs_fdm->base);
     if (dev->mesh_prefix)
        vk_pipeline_cache_object_unref(&dev->vk, &dev->mesh_prefix->base);
@@ -5335,7 +5336,7 @@ index 64fd1272724..b086d23fff2 100644
  tu_nir_build_mesh_vs(struct tu_device *dev, const struct tu_mesh_layout *layout);
  
 diff --git a/src/freedreno/vulkan/tu_util.cc b/src/freedreno/vulkan/tu_util.cc
-index 8bb29c89e64..fcae32ee2b0 100644
+index 7cc81690dce..bdfa8152a8d 100644
 --- a/src/freedreno/vulkan/tu_util.cc
 +++ b/src/freedreno/vulkan/tu_util.cc
 @@ -64,6 +64,7 @@ static const struct debug_control tu_experimental_options[] = {

@@ -1,7 +1,7 @@
-From 44f6f9560fdeec21bc16469e60e30703c869662a Mon Sep 17 00:00:00 2001
+From a1f2011e34569dff9b15c4cc0fd19568b1f7c200 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Thu, 22 Oct 2026 20:30:08 +0300
-Subject: [PATCH 05/20] tu: Use a weak-ref device pipeline cache
+Subject: [PATCH 05/33] tu: Use a weak-ref device pipeline cache
 
 Let the internal pipeline cache drop objects once no pipeline references
 them, like RADV and ANV. Previously every shader created without an
@@ -19,10 +19,10 @@ VK-CTS on Adreno 840 (KGSL):
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index 70ba88d447c..1c22c70d0cc 100644
+index dbc5b1cf8d3..0d9bf51985f 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -3056,7 +3056,7 @@ tu_CreateDevice(VkPhysicalDevice physicalDevice,
+@@ -3081,7 +3081,7 @@ tu_CreateDevice(VkPhysicalDevice physicalDevice,
  
     struct tu6_global *global = NULL;
     uint32_t global_size = sizeof(struct tu6_global);

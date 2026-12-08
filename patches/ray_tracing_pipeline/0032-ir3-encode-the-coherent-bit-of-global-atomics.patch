@@ -1,7 +1,7 @@
-From 099d22166c2e563151238e8557482def30a3ef1d Mon Sep 17 00:00:00 2001
+From ad6e8a40a9ed3a0515fa4573c9ef5a738c2713e4 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Mon, 23 Nov 2026 19:44:58 +0200
-Subject: [PATCH 32/32] ir3: encode the coherent bit of global atomics
+Subject: [PATCH 32/33] ir3: encode the coherent bit of global atomics
 
 The NONCOHERENT field of atomic.g is not in the display string, so the
 encoder never wrote it and every global atomic came out coherent, which
@@ -16,10 +16,10 @@ and isn't needed.
  3 files changed, 3 insertions(+), 11 deletions(-)
 
 diff --git a/src/freedreno/ir3/ir3.h b/src/freedreno/ir3/ir3.h
-index eb9aea62ea5..4e0d0310585 100644
+index b5bc27d1fab..3e3fcfef521 100644
 --- a/src/freedreno/ir3/ir3.h
 +++ b/src/freedreno/ir3/ir3.h
-@@ -497,7 +497,7 @@ struct ir3_instruction {
+@@ -502,7 +502,7 @@ struct ir3_instruction {
           int iim_val;       /* for ldgb/stgb, # of components */
           unsigned d    : 3; /* for ldc, component offset */
           bool typed    : 1;

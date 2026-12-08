@@ -1,7 +1,7 @@
-From d232a893d95b492c0da299cfbe8d01c1c652e8a7 Mon Sep 17 00:00:00 2001
+From bb54dc5e256d4ccbf3ac12659d5da14a8911f8dc Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sat, 21 Nov 2026 10:15:55 +0200
-Subject: [PATCH 14/20] tu: enable mesh_shader, mesh_native and barycentric by
+Subject: [PATCH 14/33] tu: enable mesh_shader, mesh_native and barycentric by
  default
 
 TU_EXPERIMENTAL now defaults to these three when it is not set, so setting
@@ -11,7 +11,7 @@ it replaces the list. Local hack, not meant for upstream.
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/src/freedreno/vulkan/tu_util.cc b/src/freedreno/vulkan/tu_util.cc
-index 00bfe14c9bf..c7c3dfbcf85 100644
+index 6068f937da2..e4dd9696302 100644
 --- a/src/freedreno/vulkan/tu_util.cc
 +++ b/src/freedreno/vulkan/tu_util.cc
 @@ -139,7 +139,8 @@ static void

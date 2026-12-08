@@ -1,7 +1,7 @@
-From 38987c5e6513b10af48f930df9f92d87bbb332f0 Mon Sep 17 00:00:00 2001
+From 440a551b3ee2ba9604a41daeb9fa119f4026f203 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Thu, 22 Oct 2026 20:32:20 +0300
-Subject: [PATCH 06/20] tu: Extend the native A8XX mesh path
+Subject: [PATCH 06/33] tu: Extend the native A8XX mesh path
 
  - Fragment shaders that read gl_Layer or gl_ViewportIndex: the mesh
    shader also writes the value into the per-primitive record. Layer and
@@ -40,10 +40,10 @@ VK-CTS on Adreno 840 (KGSL), TU_EXPERIMENTAL=mesh_shader,mesh_native:
  8 files changed, 233 insertions(+), 102 deletions(-)
 
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index cef6e4edc20..e392c5772d2 100644
+index d73c979a142..7fb459cf2d4 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -6501,6 +6501,7 @@ tu_CmdExecuteCommands(VkCommandBuffer commandBuffer,
+@@ -6595,6 +6595,7 @@ tu_CmdExecuteCommands(VkCommandBuffer commandBuffer,
  
     for (uint32_t i = 0; i < commandBufferCount; i++) {
        VK_FROM_HANDLE(tu_cmd_buffer, secondary, pCmdBuffers[i]);
@@ -51,7 +51,7 @@ index cef6e4edc20..e392c5772d2 100644
  
  #ifdef HAVE_PERFETTO
        /* Propagate viewport/scissor state so that we can emit the correct
-@@ -7952,10 +7953,15 @@ tu7_emit_shared_preamble_consts(
+@@ -8055,10 +8056,15 @@ tu7_emit_shared_preamble_consts(
     const struct tu_push_constant_range *shared_consts,
     uint32_t *push_constants)
  {
@@ -71,7 +71,7 @@ index cef6e4edc20..e392c5772d2 100644
  }
  
  static uint32_t
-@@ -10166,9 +10172,10 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
+@@ -10332,9 +10338,10 @@ tu_dispatch(struct tu_cmd_buffer *cmd,
      * could be overwritten by reg stomping in a renderpass or blit.
      */
     if (cmd->device->dbg_renderpass_stomp_cs ||
@@ -83,7 +83,7 @@ index cef6e4edc20..e392c5772d2 100644
     }
  
     /* There appears to be a HW bug where in some rare circumstances it appears
-@@ -10676,6 +10683,8 @@ tu_draw_mesh_native(struct tu_cmd_buffer *cmd, const uint32_t *groups_xyz,
+@@ -10847,6 +10854,8 @@ tu_draw_mesh_native(struct tu_cmd_buffer *cmd, const uint32_t *groups_xyz,
        guard.map[0] = 1;
     }
  
@@ -92,7 +92,7 @@ index cef6e4edc20..e392c5772d2 100644
     for (uint32_t i = 0; i < draw_count; i++) {
        cmd->state.mesh_ubo = 0;
        tu6_emit_vs_params(cmd, NULL, i, 0, 0);
-@@ -10697,27 +10706,6 @@ tu_draw_mesh_native(struct tu_cmd_buffer *cmd, const uint32_t *groups_xyz,
+@@ -10868,27 +10877,6 @@ tu_draw_mesh_native(struct tu_cmd_buffer *cmd, const uint32_t *groups_xyz,
        tu6_emit_descriptor_sets<CHIP>(cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
                                       VK_PIPELINE_BIND_POINT_GRAPHICS, cs);
  
@@ -121,7 +121,7 @@ index cef6e4edc20..e392c5772d2 100644
        if (count_va) {
           tu_cs_reserve(cs, 8 + 64);
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
-index 83ce994a8f1..6bac976c0b7 100644
+index c72070ec421..f4b40f459fa 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.h
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.h
 @@ -637,6 +637,7 @@ struct tu_cmd_state
@@ -133,10 +133,10 @@ index 83ce994a8f1..6bac976c0b7 100644
     bool raster_order_attachment_access_valid;
     bool blit_cache_cleaned;
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index 1c22c70d0cc..8493bbb22a2 100644
+index 0d9bf51985f..b417de9b923 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -1386,7 +1386,7 @@ tu_get_properties(struct tu_physical_device *pdevice,
+@@ -1394,7 +1394,7 @@ tu_get_properties(struct tu_physical_device *pdevice,
     tu_get_physical_device_properties_1_3(pdevice, props);
  
     /* VK_KHR_compute_shader_derivatives */
@@ -146,10 +146,10 @@ index 1c22c70d0cc..8493bbb22a2 100644
     /* VK_KHR_fragment_shader_barycentric */
     props->triStripVertexOrderIndependentOfProvokingVertex = false;
 diff --git a/src/freedreno/vulkan/tu_device.h b/src/freedreno/vulkan/tu_device.h
-index a6058d00a63..ea183e9b2e4 100644
+index ae663132253..8cda224d595 100644
 --- a/src/freedreno/vulkan/tu_device.h
 +++ b/src/freedreno/vulkan/tu_device.h
-@@ -382,7 +382,6 @@ struct tu_device
+@@ -377,7 +377,6 @@ struct tu_device
     /* Lazily allocated, protected by the device mutex. */
     struct tu_bo *tess_bo;
     struct tu_bo *mesh_native_bo;
@@ -631,10 +631,10 @@ index a24645e66a9..6401426ded5 100644
  
  static void
 diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
-index df18dbf2cfa..8ca30bb8b92 100644
+index 75f47a8b0db..ea75fb9f5a0 100644
 --- a/src/freedreno/vulkan/tu_pipeline.cc
 +++ b/src/freedreno/vulkan/tu_pipeline.cc
-@@ -4931,7 +4931,6 @@ tu_pipeline_builder_build(struct tu_pipeline_builder *builder,
+@@ -4951,7 +4951,6 @@ tu_pipeline_builder_build(struct tu_pipeline_builder *builder,
              vk_object_free(&builder->device->vk, builder->alloc, *pipeline);
              return result;
           }
@@ -643,10 +643,10 @@ index df18dbf2cfa..8ca30bb8b92 100644
           *vi = {};
           vi->bindings_valid = 1;
 diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
-index 57637f4b201..a327dca3d44 100644
+index ee90d36eb0e..969a3a1e0c7 100644
 --- a/src/freedreno/vulkan/tu_shader.cc
 +++ b/src/freedreno/vulkan/tu_shader.cc
-@@ -775,6 +775,17 @@ lower_intrinsic(nir_builder *b, nir_intrinsic_instr *instr,
+@@ -773,6 +773,17 @@ lower_intrinsic(nir_builder *b, nir_intrinsic_instr *instr,
           const_allocs->consts[IR3_CONST_ALLOC_PUSH_CONSTS].offset_vec4);
        return true;
  
@@ -664,7 +664,7 @@ index 57637f4b201..a327dca3d44 100644
     case nir_intrinsic_load_vulkan_descriptor:
        lower_load_vulkan_descriptor(b, instr);
        return true;
-@@ -1473,6 +1484,12 @@ gather_push_constants(nir_shader *shader, struct tu_shader *tu_shader)
+@@ -1471,6 +1482,12 @@ gather_push_constants(nir_shader *shader, struct tu_shader *tu_shader)
                 continue;
  
              nir_intrinsic_instr *intrin = nir_instr_as_intrinsic(instr);
@@ -677,7 +677,7 @@ index 57637f4b201..a327dca3d44 100644
              if (intrin->intrinsic != nir_intrinsic_load_push_constant)
                 continue;
  
-@@ -1555,7 +1572,11 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
+@@ -1553,7 +1570,11 @@ tu_lower_io(nir_shader *shader, struct tu_device *dev,
        .type = tu_push_consts_type(layout, dev->compiler),
     };
  
@@ -690,7 +690,7 @@ index 57637f4b201..a327dca3d44 100644
        gather_push_constants(shader, tu_shader);
     } else if (const_state->push_consts.type ==
              IR3_PUSH_CONSTS_SHARED_PREAMBLE) {
-@@ -4052,6 +4073,9 @@ tu_link_shaders(struct tu_device *dev,
+@@ -4047,6 +4068,9 @@ tu_link_shaders(struct tu_device *dev,
        }
     }
  
@@ -698,7 +698,7 @@ index 57637f4b201..a327dca3d44 100644
 +      return;
 +
     nir_opt_varyings_bulk(link_shaders, link_shaders_count, true, UINT32_MAX,
-                          UINT32_MAX, link_opts, dev->compiler);
+                          UINT32_MAX, link_opts, dev->compiler, NULL);
  
 diff --git a/src/freedreno/vulkan/tu_shader.h b/src/freedreno/vulkan/tu_shader.h
 index 23246311474..8ec79172791 100644

@@ -1,0 +1,59 @@
+From 8a46c7cbf39eeaf52aabb0e08e1c10f9357e8f09 Mon Sep 17 00:00:00 2001
+From: airidosas252 <airidaslideikis@gmail.com>
+Date: Tue, 8 Dec 2026 18:30:08 +0200
+Subject: [PATCH 33/33] ir3: only store a shared preamble slot as float when
+ all its loads are float
+
+Since nir_opt_preamble dedups its stores, several loads in the main
+shader can read the same slot. If one of them only has float uses, the
+16-bit value is stored as f32, and a load of the same slot with other
+uses then reads the low half of that f32 with u2u16. Only promote a
+slot to float when every load of it is float. This broke the f16 min
+and max subgroup tests with a required subgroup size.
+
+Fixes: 5c8e91c0693 ("nir/opt_preamble: Avoid duplicate stores when building a preamble")
+---
+ src/freedreno/ir3/ir3_nir_opt_preamble.c | 20 +++++++++++++++++++-
+ 1 file changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/src/freedreno/ir3/ir3_nir_opt_preamble.c b/src/freedreno/ir3/ir3_nir_opt_preamble.c
+index 5eb1e0a87f2..cb732539eb3 100644
+--- a/src/freedreno/ir3/ir3_nir_opt_preamble.c
++++ b/src/freedreno/ir3/ir3_nir_opt_preamble.c
+@@ -899,6 +899,23 @@ ir3_nir_lower_preamble(nir_shader *nir, struct ir3_shader_variant *v)
+    BITSET_DECLARE(promoted_to_float, preamble_size > 0 ? preamble_size : 1);
+    BITSET_ZERO(promoted_to_float);
+ 
++   /* nir_opt_preamble can give several loads the same slot. A 16-bit value is
++    * only stored as float if every load of its slot converts it back as float.
++    */
++   BITSET_DECLARE(not_float, preamble_size > 0 ? preamble_size : 1);
++   BITSET_ZERO(not_float);
++   nir_foreach_block (block, main) {
++      nir_foreach_instr (instr, block) {
++         if (instr->type != nir_instr_type_intrinsic)
++            continue;
++
++         nir_intrinsic_instr *intrin = nir_instr_as_intrinsic(instr);
++         if (intrin->intrinsic == nir_intrinsic_load_preamble &&
++             intrin->def.bit_size == 16 && !all_uses_float(&intrin->def, true))
++            BITSET_SET(not_float, nir_intrinsic_base(intrin));
++      }
++   }
++
+    nir_builder builder_main = nir_builder_create(main);
+    nir_builder *b = &builder_main;
+ 
+@@ -932,7 +949,8 @@ ir3_nir_lower_preamble(nir_shader *nir, struct ir3_shader_variant *v)
+             new_dest = nir_pack_64_2x32_split(b, nir_channel(b, new_dest, 0),
+                                               nir_channel(b, new_dest, 1));
+          } else if (dest->bit_size != 32) {
+-            if (all_uses_float(dest, true)) {
++            if (all_uses_float(dest, true) &&
++                !BITSET_TEST(not_float, nir_intrinsic_base(intrin))) {
+                assert(dest->bit_size == 16);
+                new_dest = nir_f2f16(b, new_dest);
+                BITSET_SET(promoted_to_float, nir_intrinsic_base(intrin));
+-- 
+2.53.0
+

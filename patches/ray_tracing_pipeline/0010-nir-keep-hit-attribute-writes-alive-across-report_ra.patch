@@ -1,7 +1,7 @@
-From 492ba1264b3d79cf1f39d4d9caaa5bb3e000d4df Mon Sep 17 00:00:00 2001
+From 7be7f99d0ad9e75a683751798faf79c2b985088d Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sat, 21 Nov 2026 10:15:54 +0200
-Subject: [PATCH 10/20] nir: keep hit attribute writes alive across
+Subject: [PATCH 10/33] nir: keep hit attribute writes alive across
  report_ray_intersection
 
 The any-hit shader that report_ray_intersection runs can read the hit

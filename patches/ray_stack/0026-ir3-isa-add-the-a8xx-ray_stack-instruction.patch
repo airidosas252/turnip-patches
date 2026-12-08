@@ -1,7 +1,7 @@
-From a6fdbc002742426f0002892704aba24cf7014418 Mon Sep 17 00:00:00 2001
+From 9a17b4c25d8f0377dedb271b9d6a649fc1e649b5 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sun, 22 Nov 2026 14:06:20 +0200
-Subject: [PATCH 26/28] ir3/isa: add the a8xx ray_stack instruction
+Subject: [PATCH 26/33] ir3/isa: add the a8xx ray_stack instruction
 
 Stock a8xx traversal loops step through the BVH with an undocumented
 cat6 instruction. It takes a ray_intersection result and returns the
@@ -19,10 +19,10 @@ RA and the encoder takes it from cat6.stack_base.
  5 files changed, 48 insertions(+)
 
 diff --git a/src/freedreno/ir3/disasm-a3xx.c b/src/freedreno/ir3/disasm-a3xx.c
-index e400cdaa3f3..470d989fd65 100644
+index ac4b8d6a53a..d353744c946 100644
 --- a/src/freedreno/ir3/disasm-a3xx.c
 +++ b/src/freedreno/ir3/disasm-a3xx.c
-@@ -421,6 +421,7 @@ static const struct opc_info {
+@@ -427,6 +427,7 @@ static const struct opc_info {
     OPC(6, OPC_LDG_K,        ldg.k),
     OPC(6, OPC_SHFL,         shfl),
     OPC(6, OPC_RAY_INTERSECTION,  ray_intersection),
@@ -31,7 +31,7 @@ index e400cdaa3f3..470d989fd65 100644
     OPC(6, OPC_SPILL_MACRO,  spill.macro),
     OPC(6, OPC_RELOAD_MACRO, reload.macro),
 diff --git a/src/freedreno/ir3/instr-a3xx.h b/src/freedreno/ir3/instr-a3xx.h
-index 83539f250fe..c36114b861c 100644
+index 115f3976fe9..85f7b14b8b2 100644
 --- a/src/freedreno/ir3/instr-a3xx.h
 +++ b/src/freedreno/ir3/instr-a3xx.h
 @@ -366,6 +366,7 @@ typedef enum {
@@ -43,10 +43,10 @@ index 83539f250fe..c36114b861c 100644
     /* category 7: */
     OPC_BAR             = _OPC(7, 0),
 diff --git a/src/freedreno/ir3/ir3.h b/src/freedreno/ir3/ir3.h
-index 5e82c28c087..51dd04197f8 100644
+index dec0a2a35a2..43f8b05c916 100644
 --- a/src/freedreno/ir3/ir3.h
 +++ b/src/freedreno/ir3/ir3.h
-@@ -495,6 +495,7 @@ struct ir3_instruction {
+@@ -500,6 +500,7 @@ struct ir3_instruction {
           bool coherent : 1; /* ldg, atomic.g: visible to the CP and the AQE */
           unsigned base : 3;
           ir3_shfl_mode shfl_mode : 3;
@@ -55,10 +55,10 @@ index 5e82c28c087..51dd04197f8 100644
        struct {
           unsigned w : 1; /* write */
 diff --git a/src/freedreno/ir3/tests/disasm.c b/src/freedreno/ir3/tests/disasm.c
-index 5cab21e112a..f941d5ef65d 100644
+index 7292cba6480..2fe19e976b9 100644
 --- a/src/freedreno/ir3/tests/disasm.c
 +++ b/src/freedreno/ir3/tests/disasm.c
-@@ -288,6 +288,11 @@ static const struct test {
+@@ -291,6 +291,11 @@ static const struct test {
     INSTR_7XX(c380941e_0703c079, "ray_intersection r7.z, [r3.w], r15.x, r1.w, r18.z"),
     /* dEQP-VK.ray_query.builtin.rayqueryterminate.geom.triangles */
     INSTR_7XX(c0260207_00630100, "resbase.untyped.1d.u32.1.imm.base0 r1.w, 1"), /* resbase.u32.1d.mode4.base0 r1.w, 1 */

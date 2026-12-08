@@ -1,7 +1,7 @@
-From 0ca6274e565a72a58447f75e04385a4aac1f707c Mon Sep 17 00:00:00 2001
+From aa144d7a1d3de0c96af1ff571d1077ca9c3118b7 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sun, 22 Nov 2026 10:53:17 +0200
-Subject: [PATCH 25/25] ir3: do uniform-address atomics once per subgroup in
+Subject: [PATCH 25/33] ir3: do uniform-address atomics once per subgroup in
  compute shaders
 
 Run nir_opt_uniform_atomics like RADV, Intel and Asahi do. Atomics that
@@ -20,10 +20,10 @@ Fragment shaders crash with it, so it's only enabled for compute.
  1 file changed, 24 insertions(+)
 
 diff --git a/src/freedreno/ir3/ir3_nir.c b/src/freedreno/ir3/ir3_nir.c
-index 1a4aa808674..cf86cf04106 100644
+index 3c511c06870..941c7afee2f 100644
 --- a/src/freedreno/ir3/ir3_nir.c
 +++ b/src/freedreno/ir3/ir3_nir.c
-@@ -680,6 +680,19 @@ ir3_nir_lower_shader_clock(nir_shader *shader, struct ir3_compiler *compiler)
+@@ -679,6 +679,19 @@ ir3_nir_lower_shader_clock(nir_shader *shader, struct ir3_compiler *compiler)
                                       nir_metadata_none, compiler);
  }
  
@@ -43,7 +43,7 @@ index 1a4aa808674..cf86cf04106 100644
  static bool
  ir3_nir_lower_sparse_residency_cb(nir_builder *b, nir_intrinsic_instr *instr,
                                    void *data)
-@@ -1130,6 +1143,17 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
+@@ -1129,6 +1142,17 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
           options.lower_vote_trivial = true;
        }
  

@@ -1,7 +1,7 @@
-From 0969f4fc7978adae309a6effd38a65c35daf15b3 Mon Sep 17 00:00:00 2001
+From 996e31fe9bb0340d718b2e404dd969b581130331 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sat, 21 Nov 2026 10:15:54 +0200
-Subject: [PATCH 12/20] tu: add TU_DEBUG=deck_emu to report a Steam Deck GPU
+Subject: [PATCH 12/33] tu: add TU_DEBUG=deck_emu to report a Steam Deck GPU
 
 Makes the device claim to be RADV on a Steam Deck (vendor 0x1002, device
 0x163F) for games that pick code paths by GPU. Local hack, not meant for
@@ -13,10 +13,10 @@ upstream.
  3 files changed, 17 insertions(+)
 
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index 11ac5cff38e..dec2cff6d1b 100644
+index 85e43e92e96..86cece3c95c 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -1068,6 +1068,12 @@ tu_get_physical_device_properties_1_2(struct tu_physical_device *pdevice,
+@@ -1076,6 +1076,12 @@ tu_get_physical_device_properties_1_2(struct tu_physical_device *pdevice,
        .patch = 1,
     };
  
@@ -29,7 +29,7 @@ index 11ac5cff38e..dec2cff6d1b 100644
     p->denormBehaviorIndependence =
        VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_ALL;
     p->roundingModeIndependence =
-@@ -1379,6 +1385,11 @@ tu_get_properties(struct tu_physical_device *pdevice,
+@@ -1387,6 +1393,11 @@ tu_get_properties(struct tu_physical_device *pdevice,
     props->deviceID = pdevice->dev_id.chip_id;
     props->deviceType = VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
  
@@ -41,7 +41,7 @@ index 11ac5cff38e..dec2cff6d1b 100644
     /* Vulkan 1.4 */
     props->dynamicRenderingLocalReadDepthStencilAttachments = true;
     props->dynamicRenderingLocalReadMultisampledAttachments = true;
-@@ -1395,6 +1406,10 @@ tu_get_properties(struct tu_physical_device *pdevice,
+@@ -1403,6 +1414,10 @@ tu_get_properties(struct tu_physical_device *pdevice,
              pdevice->instance->drirc.debug.force_vk_devicename : pdevice->name);
     memcpy(props->pipelineCacheUUID, pdevice->cache_uuid, VK_UUID_SIZE);
  
@@ -53,7 +53,7 @@ index 11ac5cff38e..dec2cff6d1b 100644
     tu_get_physical_device_properties_1_2(pdevice, props);
     tu_get_physical_device_properties_1_3(pdevice, props);
 diff --git a/src/freedreno/vulkan/tu_util.cc b/src/freedreno/vulkan/tu_util.cc
-index fcae32ee2b0..00bfe14c9bf 100644
+index bdfa8152a8d..6068f937da2 100644
 --- a/src/freedreno/vulkan/tu_util.cc
 +++ b/src/freedreno/vulkan/tu_util.cc
 @@ -57,6 +57,7 @@ static const struct debug_control tu_debug_options[] = {

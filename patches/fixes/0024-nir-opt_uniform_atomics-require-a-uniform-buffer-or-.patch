@@ -1,7 +1,7 @@
-From 2003e71c202a140de714241a85aa124120bbe0a7 Mon Sep 17 00:00:00 2001
+From 26a301bdce0305c92f9df9d5af1d24b4346ede37 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sun, 22 Nov 2026 10:53:17 +0200
-Subject: [PATCH 24/25] nir/opt_uniform_atomics: require a uniform buffer or
+Subject: [PATCH 24/33] nir/opt_uniform_atomics: require a uniform buffer or
  image too
 
 The pass only checked that the offset or image coordinate was the same

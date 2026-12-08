@@ -1,7 +1,7 @@
-From 2d5efca5b1612d8836afbd8acbb81076496c42e6 Mon Sep 17 00:00:00 2001
+From 4a883d992bfce77f9cc95848a240e9d671dd6953 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Thu, 22 Oct 2026 20:30:06 +0300
-Subject: [PATCH 04/20] tu: Fix memory growth, XFB and mesh keys with
+Subject: [PATCH 04/33] tu: Fix memory growth, XFB and mesh keys with
  barycentric libraries
 
  - Retained post-link NIR used to be kept as live nir_shader objects in
@@ -106,10 +106,10 @@ index 85f0528d436..7e9c4101d74 100644
     }
  
 diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
-index ad7a6ae01c8..df18dbf2cfa 100644
+index cd05da5eb0b..75f47a8b0db 100644
 --- a/src/freedreno/vulkan/tu_pipeline.cc
 +++ b/src/freedreno/vulkan/tu_pipeline.cc
-@@ -1587,7 +1587,9 @@ tu_hash_shaders(unsigned char *hash,
+@@ -1598,7 +1598,9 @@ tu_hash_shaders(unsigned char *hash,
                  nir_shader *const *nir,
                  const struct tu_pipeline_layout *layout,
                  const struct tu_shader_key *keys,
@@ -120,7 +120,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
  {
     blake3_hasher ctx;
  
-@@ -1601,6 +1603,13 @@ tu_hash_shaders(unsigned char *hash,
+@@ -1612,6 +1614,13 @@ tu_hash_shaders(unsigned char *hash,
           tu_hash_stage(&ctx, pipeline_flags, stages[i], nir[i], &keys[i]);
        }
     }
@@ -134,7 +134,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
     _mesa_blake3_update(&ctx, &state, sizeof(state));
     enum ir3_shader_debug ir3_debug_key = ir3_shader_debug_hash_key();
     _mesa_blake3_update(&ctx, &ir3_debug_key, sizeof(ir3_debug_key));
-@@ -1669,7 +1678,7 @@ tu_nir_shaders_destroy(struct vk_device *device,
+@@ -1680,7 +1689,7 @@ tu_nir_shaders_destroy(struct vk_device *device,
        container_of(object, struct tu_nir_shaders, base);
  
     for (unsigned i = 0; i < ARRAY_SIZE(shaders->nir); i++)
@@ -143,7 +143,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
  
     vk_pipeline_cache_object_finish(&shaders->base);
     vk_free(&device->alloc, shaders);
-@@ -1707,9 +1716,10 @@ tu_nir_shaders_serialize(struct vk_pipeline_cache_object *object,
+@@ -1718,9 +1727,10 @@ tu_nir_shaders_serialize(struct vk_pipeline_cache_object *object,
        container_of(object, struct tu_nir_shaders, base);
  
     for (unsigned i = 0; i < ARRAY_SIZE(shaders->nir); i++) {
@@ -156,7 +156,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
        } else {
           blob_write_uint8(blob, 0);
        }
-@@ -1734,8 +1744,19 @@ tu_nir_shaders_deserialize(struct vk_pipeline_cache *cache,
+@@ -1745,8 +1755,19 @@ tu_nir_shaders_deserialize(struct vk_pipeline_cache *cache,
  
     for (unsigned i = 0; i < ARRAY_SIZE(shaders->nir); i++) {
        if (blob_read_uint8(blob)) {
@@ -178,7 +178,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
        }
     }
  
-@@ -1765,6 +1786,33 @@ tu_nir_cache_insert(struct vk_pipeline_cache *cache,
+@@ -1776,6 +1797,33 @@ tu_nir_cache_insert(struct vk_pipeline_cache *cache,
     return container_of(object, struct tu_nir_shaders, base);
  }
  
@@ -212,7 +212,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
  static void
  tu_graphics_shader_key_init(struct tu_pipeline_builder *builder,
                              struct tu_shader_key *key,
-@@ -1802,7 +1850,7 @@ tu_graphics_shader_key_init(struct tu_pipeline_builder *builder,
+@@ -1813,7 +1861,7 @@ tu_graphics_shader_key_init(struct tu_pipeline_builder *builder,
  static VkResult
  tu_link_bary_producer(struct tu_pipeline_builder *builder,
                        struct tu_shader **shaders,
@@ -221,7 +221,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
                        const struct tu_shader_key *keys_in,
                        const struct tu_mesh_layout *mesh_layout)
  {
-@@ -1825,35 +1873,6 @@ tu_link_bary_producer(struct tu_pipeline_builder *builder,
+@@ -1836,35 +1884,6 @@ tu_link_bary_producer(struct tu_pipeline_builder *builder,
         !memcmp(&shaders[producer]->bary, &fs->bary, sizeof(fs->bary)))
        return VK_SUCCESS;
  
@@ -257,7 +257,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
     blake3_hasher ctx;
     unsigned char blake3[BLAKE3_KEY_LEN];
     _mesa_blake3_init(&ctx);
-@@ -1869,12 +1888,41 @@ tu_link_bary_producer(struct tu_pipeline_builder *builder,
+@@ -1880,12 +1899,41 @@ tu_link_bary_producer(struct tu_pipeline_builder *builder,
     shader_blake3[BLAKE3_KEY_LEN] = static_cast<unsigned char>(producer);
  
     bool hit;
@@ -303,7 +303,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
        VkResult result =
           tu_compile_shaders(builder->device, builder->create_flags,
                              stage_infos, nir, keys, &builder->layout, blake3,
-@@ -1882,19 +1930,18 @@ tu_link_bary_producer(struct tu_pipeline_builder *builder,
+@@ -1893,19 +1941,18 @@ tu_link_bary_producer(struct tu_pipeline_builder *builder,
        if (result != VK_SUCCESS)
           return result;
  
@@ -328,7 +328,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
     return VK_SUCCESS;
  }
  
-@@ -1948,7 +1995,9 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+@@ -1959,7 +2006,9 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
     if (task.stage_info && !mesh.stage_info)
        return vk_error(builder->device, VK_ERROR_UNKNOWN);
  
@@ -339,7 +339,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
        retain_nir = true;
  
     if (mesh.stage_info)
-@@ -1958,6 +2007,7 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+@@ -1969,6 +2018,7 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
     nir_shader *nir[ARRAY_SIZE(stage_infos)] = { NULL };
     struct tu_shader *shaders[ARRAY_SIZE(stage_infos)] = { NULL };
     nir_shader *post_link_nir[ARRAY_SIZE(nir)] = { NULL };
@@ -347,7 +347,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
     char *nir_initial_disasm[ARRAY_SIZE(stage_infos)] = { NULL };
     bool cache_hit = false;
  
-@@ -2044,8 +2094,10 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+@@ -2055,8 +2105,10 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
           for (unsigned j = 0; j < ARRAY_SIZE(library->shaders); j++) {
              if (library->shaders[j].nir) {
                 assert(!nir[j]);
@@ -360,7 +360,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
                 keys[j] = library->shaders[j].key;
                 must_compile = true;
              }
-@@ -2122,7 +2174,7 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+@@ -2133,7 +2185,7 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
  
     unsigned char pipeline_blake3[BLAKE3_KEY_LEN];
     tu_hash_shaders(pipeline_blake3, builder->create_flags, stage_infos, nir,
@@ -369,7 +369,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
  
     unsigned char nir_blake3[BLAKE3_KEY_LEN + 1];
     memcpy(nir_blake3, pipeline_blake3, sizeof(pipeline_blake3));
-@@ -2179,6 +2231,15 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+@@ -2190,6 +2242,15 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
           return VK_PIPELINE_COMPILE_REQUIRED;
        }
  
@@ -385,7 +385,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
        result = tu_compile_shaders(builder->device,
                                    builder->create_flags,
                                    stage_infos,
-@@ -2205,7 +2266,10 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+@@ -2216,7 +2277,10 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
              if (!post_link_nir[stage])
                 continue;
  
@@ -397,7 +397,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
           }
  
           nir_shaders = tu_nir_cache_insert(builder->cache, nir_shaders);
-@@ -2265,9 +2329,8 @@ done:
+@@ -2276,9 +2340,8 @@ done:
     if (nir_shaders) {
        for (mesa_shader_stage stage = MESA_SHADER_VERTEX;
             stage < ARRAY_SIZE(nir); stage = static_cast<mesa_shader_stage>(stage + 1)) {
@@ -409,7 +409,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
        }
     }
  
-@@ -2280,8 +2343,8 @@ done:
+@@ -2291,8 +2354,8 @@ done:
        for (mesa_shader_stage stage = MESA_SHADER_VERTEX;
             stage < ARRAY_SIZE(library->shaders);
             stage = static_cast<mesa_shader_stage>(stage + 1)) {
@@ -420,8 +420,8 @@ index ad7a6ae01c8..df18dbf2cfa 100644
              keys[stage] = library->shaders[stage].key;
           }
  
-@@ -2302,8 +2365,8 @@ done:
-       }
+@@ -2322,8 +2385,8 @@ done:
+       vk_pipeline_cache_object_ref(&shaders[MESA_SHADER_FRAGMENT]->base);
     }
  
 -   result = tu_link_bary_producer(builder, shaders, post_link_nir, keys,
@@ -431,7 +431,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
     if (result != VK_SUCCESS)
        goto fail;
  
-@@ -2316,25 +2379,23 @@ done:
+@@ -2336,25 +2399,23 @@ done:
        }
     }
  
@@ -465,7 +465,7 @@ index ad7a6ae01c8..df18dbf2cfa 100644
     for (mesa_shader_stage stage = MESA_SHADER_VERTEX;
          stage < ARRAY_SIZE(shaders); stage = static_cast<mesa_shader_stage>(stage + 1)) {
        pipeline->shaders[stage] = shaders[stage];
-@@ -4735,9 +4796,11 @@ tu_pipeline_finish(struct tu_pipeline *pipeline,
+@@ -4755,9 +4816,11 @@ tu_pipeline_finish(struct tu_pipeline *pipeline,
        struct tu_graphics_lib_pipeline *library =
           tu_pipeline_to_graphics_lib(pipeline);
  
@@ -508,10 +508,10 @@ index 91659e2a708..3101e1df526 100644
     } shaders[MESA_SHADER_FRAGMENT + 1];
  
 diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
-index a3d4a3fbd73..57637f4b201 100644
+index 32a2e7cb45d..ee90d36eb0e 100644
 --- a/src/freedreno/vulkan/tu_shader.cc
 +++ b/src/freedreno/vulkan/tu_shader.cc
-@@ -4368,8 +4368,8 @@ tu_compile_shaders(struct tu_device *device,
+@@ -4363,8 +4363,8 @@ tu_compile_shaders(struct tu_device *device,
        if (producer) {
           link_opts(producer, device->compiler);
           if (!tu_nir_lower_producer_barycentric(producer, &bary_req)) {

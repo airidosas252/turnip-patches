@@ -1,7 +1,7 @@
-From dcf1c44efa81171f7bac3d1750a61d6ae4b97c38 Mon Sep 17 00:00:00 2001
+From 843f5e58b75967d6263e054edcc2e4c8052bb42b Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sun, 22 Nov 2026 21:05:47 +0200
-Subject: [PATCH 29/32] ir3: emit getspid and getwid for the SM and warp ID
+Subject: [PATCH 29/33] ir3: emit getspid and getwid for the SM and warp ID
  intrinsics
 
 They tell a shader which SP and which wave slot it runs on. Like
@@ -12,10 +12,10 @@ getfiberid, they need (ss) and aren't memory instructions.
  2 files changed, 16 insertions(+), 2 deletions(-)
 
 diff --git a/src/freedreno/ir3/ir3.h b/src/freedreno/ir3/ir3.h
-index a0b1886ad7c..eb9aea62ea5 100644
+index 41f2c66d361..b5bc27d1fab 100644
 --- a/src/freedreno/ir3/ir3.h
 +++ b/src/freedreno/ir3/ir3.h
-@@ -1415,7 +1415,8 @@ is_mov(struct ir3_instruction *instr)
+@@ -1420,7 +1420,8 @@ is_mov(struct ir3_instruction *instr)
  static inline bool
  is_sfu(struct ir3_instruction *instr)
  {
@@ -25,7 +25,7 @@ index a0b1886ad7c..eb9aea62ea5 100644
  }
  
  static inline bool
-@@ -1448,7 +1449,8 @@ is_tex_or_prefetch(struct ir3_instruction *instr)
+@@ -1453,7 +1454,8 @@ is_tex_or_prefetch(struct ir3_instruction *instr)
  static inline bool
  is_mem(struct ir3_instruction *instr)
  {
@@ -35,7 +35,7 @@ index a0b1886ad7c..eb9aea62ea5 100644
  }
  
  static inline bool
-@@ -3152,6 +3154,8 @@ ir3_BRCST_ACTIVE(struct ir3_builder *build, unsigned cluster_size,
+@@ -3168,6 +3170,8 @@ ir3_BRCST_ACTIVE(struct ir3_builder *build, unsigned cluster_size,
  
  /* cat6 instructions: */
  INSTR0(GETFIBERID)
@@ -45,10 +45,10 @@ index a0b1886ad7c..eb9aea62ea5 100644
  INSTR3(LDG)
  INSTR3(LDL)
 diff --git a/src/freedreno/ir3/ir3_compiler_nir.c b/src/freedreno/ir3/ir3_compiler_nir.c
-index 1a48a7ba027..62b4b3e3f44 100644
+index d4a1344f38a..947e64313c9 100644
 --- a/src/freedreno/ir3/ir3_compiler_nir.c
 +++ b/src/freedreno/ir3/ir3_compiler_nir.c
-@@ -3183,6 +3183,16 @@ emit_intrinsic(struct ir3_context *ctx, nir_intrinsic_instr *intr)
+@@ -3204,6 +3204,16 @@ emit_intrinsic(struct ir3_context *ctx, nir_intrinsic_instr *intr)
        dst[0]->cat6.type = TYPE_U32;
        __ssa_dst(dst[0]);
        break;

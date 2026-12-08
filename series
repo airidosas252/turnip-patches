@@ -30,3 +30,4 @@ patches/gmem_stack/0029-ir3-emit-getspid-and-getwid-for-the-SM-and-warp-ID-i.pat
 patches/gmem_stack/0030-tu-fix-the-alignment-of-the-separate-mode-stack-acce.patch
 patches/gmem_stack/0031-tu-keep-the-bottom-of-the-separate-mode-ray-tracing-.patch
 patches/ray_tracing_pipeline/0032-ir3-encode-the-coherent-bit-of-global-atomics.patch
+patches/fixes/0033-ir3-only-store-a-shared-preamble-slot-as-float-when-.patch

@@ -5,8 +5,8 @@ fragment shader barycentrics, 64-bit shared atomics, experimental ray tracing
 pipelines and some fixes. Developed and tested on a Snapdragon X2 Elite Extreme
 laptop (Adreno X2-90), partly also on an Adreno 840 phone.
 
-They apply on top of upstream Mesa main at `6c2135ab766` ("ac: fix off-by-one
-guardband computation", 2026-11-20).
+They apply on top of upstream Mesa main at `982133830f1` ("panfrost: Honor chroma
+siting of YUV sampler views", 2026-12-08).
 
 Use at your own risk. Testing was mostly Vulkan CTS and a handful of games,
 and much of this is still work in progress.
@@ -16,13 +16,10 @@ and much of this is still work in progress.
 `series` lists every patch in order. From a Mesa checkout:
 
 ```
-git checkout -b turnip-a8xx 6c2135ab766
+git checkout -b turnip-a8xx 982133830f1
 TP=/path/to/turnip-patches
 git am $(sed "s|^|$TP/|" $TP/series)
 ```
-
-Also apply upstream MR !46551 (Artem Peshkov's A8XX VPC position cache size
-fix) until it lands.
 
 ## What you need for what
 
@@ -97,9 +94,10 @@ It's off unless `TU_EXPERIMENTAL` contains `rt_pipeline`.
 | 0030 | gmem_stack | Fix alignment of the separate mode stack accesses |
 | 0031 | gmem_stack | Keep the bottom of the separate mode ray stack in GMEM |
 | 0032 | ray_tracing_pipeline | ir3: encode the coherent bit of global atomics |
+| 0033 | fixes | ir3: store a shared preamble slot as float only when all its loads are float |
 
-0021 to 0024 fix bugs that are also in upstream Mesa. `local` holds hacks for
-my own setup that won't go upstream.
+0021 to 0024 and 0033 fix bugs that are also in upstream Mesa. `local` holds
+hacks for my own setup that won't go upstream.
 
 ## Environment variables
 

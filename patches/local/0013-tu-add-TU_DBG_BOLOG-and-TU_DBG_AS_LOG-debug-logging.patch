@@ -1,7 +1,7 @@
-From d9059343780c8bd706b22e3c2c9d0ffb64a40231 Mon Sep 17 00:00:00 2001
+From 4df2cd5355d08ccf7380a7e08c3fec0adb607f7f Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sat, 21 Nov 2026 10:15:54 +0200
-Subject: [PATCH 13/20] tu: add TU_DBG_BOLOG and TU_DBG_AS_LOG debug logging
+Subject: [PATCH 13/33] tu: add TU_DBG_BOLOG and TU_DBG_AS_LOG debug logging
 
 TU_DBG_BOLOG=<dir> writes the iova range of every mapped and unmapped BO
 with a timestamp to <dir>/bolog-<pid>.log, to match against GPU faults in
@@ -40,7 +40,7 @@ index 6979f906a5b..4087e31f886 100644
  
     struct vk_acceleration_structure_build_args args = {
 diff --git a/src/freedreno/vulkan/tu_knl_drm_msm.cc b/src/freedreno/vulkan/tu_knl_drm_msm.cc
-index 2f511f65aac..db4f8f000e5 100644
+index 505a0561703..4f769592b1c 100644
 --- a/src/freedreno/vulkan/tu_knl_drm_msm.cc
 +++ b/src/freedreno/vulkan/tu_knl_drm_msm.cc
 @@ -468,6 +468,34 @@ tu_map_vm_bind(struct tu_device *dev, uint32_t map_op, uint32_t map_op_flags,

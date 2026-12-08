@@ -1,7 +1,7 @@
-From 4e92a9f3aa3e11518356efe016452f3d995c7fb0 Mon Sep 17 00:00:00 2001
+From 1a53069413ac2cecbe45e726b32591048d92d6f1 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sun, 22 Nov 2026 22:04:48 +0200
-Subject: [PATCH 31/32] tu: keep the bottom of the separate mode ray tracing
+Subject: [PATCH 31/33] tu: keep the bottom of the separate mode ray tracing
  stack in GMEM
 
 The stack of the separate mode lives in private memory, which goes
@@ -31,11 +31,11 @@ It is on for A8XX, TU_DEBUG=nogmemstack turns it off.
  10 files changed, 349 insertions(+), 16 deletions(-)
 
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index f0fde2c53ca..0ca4a054749 100644
+index acfd39f1828..8e36881e15e 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -11178,31 +11178,30 @@ tu_rt_prepass(struct tu_cmd_buffer *cmd, uint64_t indirect_va, uint64_t launch,
-                             false);
+@@ -11351,31 +11351,30 @@ tu_rt_prepass(struct tu_cmd_buffer *cmd, uint64_t indirect_va, uint64_t launch,
+                             TU_STAGE_BV_CP, false);
  }
  
 -/* The scratch BO of the AQE launches, big enough for `size` bytes, with a
@@ -78,7 +78,7 @@ index f0fde2c53ca..0ca4a054749 100644
     mtx_unlock(&dev->mutex);
  
     return result;
-@@ -11266,7 +11265,11 @@ tu_trace_rays_aqe(struct tu_cmd_buffer *cmd,
+@@ -11439,7 +11438,11 @@ tu_trace_rays_aqe(struct tu_cmd_buffer *cmd,
     const uint64_t scratch1 = size; size += 2 * max_active * s1;
  
     struct tu_bo *bo;
@@ -91,7 +91,7 @@ index f0fde2c53ca..0ca4a054749 100644
     if (result != VK_SUCCESS) {
        vk_command_buffer_set_error(&cmd->vk, result);
        return;
-@@ -11373,6 +11376,79 @@ tu_trace_rays_aqe(struct tu_cmd_buffer *cmd,
+@@ -11546,6 +11549,79 @@ tu_trace_rays_aqe(struct tu_cmd_buffer *cmd,
     cmd->state.dirty |= TU_CMD_DIRTY_COMPUTE_DESC_SETS;
  }
  
@@ -171,7 +171,7 @@ index f0fde2c53ca..0ca4a054749 100644
  /* Launch the rays with the direct dimensions, or from the command at
   * indirect_va. The shader binding tables are at `sbt`, if they are not in the
   * indirect command.
-@@ -11439,7 +11515,18 @@ tu_trace_rays(struct tu_cmd_buffer *cmd,
+@@ -11612,7 +11688,18 @@ tu_trace_rays(struct tu_cmd_buffer *cmd,
        ubo.map[TU_RT_UBO_STACK_BASE] = v->pvtmem_size;
        ubo.map[TU_RT_UBO_STACK_LIMIT] = v->pvtmem_size + size;
  
@@ -191,7 +191,7 @@ index f0fde2c53ca..0ca4a054749 100644
                               v->pvtmem_per_wave);
        if (result != VK_SUCCESS) {
           vk_command_buffer_set_error(&cmd->vk, result);
-@@ -11472,6 +11559,16 @@ tu_trace_rays(struct tu_cmd_buffer *cmd,
+@@ -11645,6 +11732,16 @@ tu_trace_rays(struct tu_cmd_buffer *cmd,
     tu_cs_emit_state_ib(&cmd->cs, shader->state);
     tu_dispatch<CHIP>(cmd, &info);
  
@@ -209,7 +209,7 @@ index f0fde2c53ca..0ca4a054749 100644
        tu_cs_emit_state_ib(&cmd->cs,
                            cmd->state.shaders[MESA_SHADER_COMPUTE]->state);
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.h b/src/freedreno/vulkan/tu_cmd_buffer.h
-index e4b85bf20d9..bc16735b540 100644
+index e0bb34c4041..9adf7fcf4a1 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.h
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.h
 @@ -516,6 +516,9 @@ struct tu_cmd_state
@@ -219,14 +219,14 @@ index e4b85bf20d9..bc16735b540 100644
 +   /* The BO of the stack the last launch used. */
 +   struct tu_bo *rt_stack_bo;
 +
-    struct tu_program_state program;
+    const struct tu_program_state *program;
  
     struct tu_render_pass_state rp;
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index 26b05ec9186..fa14700ac7d 100644
+index 01d630b001b..21c202429d2 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -2791,6 +2791,11 @@ tu_init_rt_mode(struct tu_device *device)
+@@ -2816,6 +2816,11 @@ tu_init_rt_mode(struct tu_device *device)
        } else if (!strcmp(mode, "log"))
           device->rt_log = true;
     }
@@ -238,7 +238,7 @@ index 26b05ec9186..fa14700ac7d 100644
     device->rt_aqe_max_active = debug_get_num_option("TU_RT_AQE_MAX_ACTIVE", 0);
  
     ralloc_free(modes);
-@@ -3553,6 +3558,8 @@ tu_DestroyDevice(VkDevice _device, const VkAllocationCallbacks *pAllocator)
+@@ -3566,6 +3571,8 @@ tu_DestroyDevice(VkDevice _device, const VkAllocationCallbacks *pAllocator)
  
     if (device->rt_aqe_bo)
        tu_bo_finish(device, device->rt_aqe_bo);
@@ -248,10 +248,10 @@ index 26b05ec9186..fa14700ac7d 100644
     tu_destroy_clear_blit_shaders(device);
  
 diff --git a/src/freedreno/vulkan/tu_device.h b/src/freedreno/vulkan/tu_device.h
-index ec9912c55e8..2ea46891bef 100644
+index 0bd3a16a387..dcff1bcf398 100644
 --- a/src/freedreno/vulkan/tu_device.h
 +++ b/src/freedreno/vulkan/tu_device.h
-@@ -406,6 +406,11 @@ struct tu_device
+@@ -401,6 +401,11 @@ struct tu_device
     enum tu_rt_mode rt_mode;
     bool rt_log;
  
@@ -263,7 +263,7 @@ index ec9912c55e8..2ea46891bef 100644
     /* The scratch of the AQE mode launches: the state of the rays, the
      * tables and the pending lists. It grows, the command buffers that use a
      * generation of it keep a reference. TU_RT_AQE_MAX_ACTIVE sets a smaller
-@@ -414,6 +419,11 @@ struct tu_device
+@@ -409,6 +414,11 @@ struct tu_device
     struct tu_bo *rt_aqe_bo;
     uint32_t rt_aqe_max_active;
  
@@ -276,10 +276,10 @@ index ec9912c55e8..2ea46891bef 100644
     uint32_t vsc_prim_strm_pitch;
     BITSET_DECLARE(custom_border_color, TU_BORDER_COLOR_COUNT);
 diff --git a/src/freedreno/vulkan/tu_rt_pipeline.cc b/src/freedreno/vulkan/tu_rt_pipeline.cc
-index 173bfa5566e..9e398058a30 100644
+index e940062b1fb..99a063c47c6 100644
 --- a/src/freedreno/vulkan/tu_rt_pipeline.cc
 +++ b/src/freedreno/vulkan/tu_rt_pipeline.cc
-@@ -1442,6 +1442,8 @@ tu_rt_compile(struct tu_device *dev, struct tu_rt_pipeline *pipeline,
+@@ -1441,6 +1441,8 @@ tu_rt_compile(struct tu_device *dev, struct tu_rt_pipeline *pipeline,
        if (separate) {
           uint32_t *stack = rzalloc_array(mem_ctx, uint32_t, pipeline->stage_count);
           nir = rt_build_separate(&link, raygens, num_raygens, stack, &stats);
@@ -543,7 +543,7 @@ index ca9c2878805..76ccfec576c 100644
  
  /* The UBO of the shader that reads an indirect launch. */
 diff --git a/src/freedreno/vulkan/tu_util.cc b/src/freedreno/vulkan/tu_util.cc
-index c7c3dfbcf85..d834d3a439b 100644
+index e4dd9696302..a4373e804f1 100644
 --- a/src/freedreno/vulkan/tu_util.cc
 +++ b/src/freedreno/vulkan/tu_util.cc
 @@ -58,6 +58,7 @@ static const struct debug_control tu_debug_options[] = {

@@ -1,7 +1,7 @@
-From a857c3b9f02916b633fb0b6f676d14bbe9c0f090 Mon Sep 17 00:00:00 2001
+From d9f6435a88fd8bc4b196c88f2217112278bc2a98 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Thu, 22 Oct 2026 20:29:23 +0300
-Subject: [PATCH 02/20] tu: Add VK_KHR_fragment_shader_barycentric for A8XX
+Subject: [PATCH 02/33] tu: Add VK_KHR_fragment_shader_barycentric for A8XX
 
 Read per-vertex inputs and barycentric weights natively from the varying
 storage:
@@ -49,10 +49,10 @@ Not supported cases are double types (no shaderFloat64).
  create mode 100644 src/freedreno/vulkan/tu_nir_lower_fs_barycentric.cc
 
 diff --git a/src/freedreno/ir3/ir3_compiler_nir.c b/src/freedreno/ir3/ir3_compiler_nir.c
-index 5993957be45..7a157b6234d 100644
+index c07f0f700cd..09ed384cc22 100644
 --- a/src/freedreno/ir3/ir3_compiler_nir.c
 +++ b/src/freedreno/ir3/ir3_compiler_nir.c
-@@ -3162,6 +3162,9 @@ emit_intrinsic(struct ir3_context *ctx, nir_intrinsic_instr *intr)
+@@ -3183,6 +3183,9 @@ emit_intrinsic(struct ir3_context *ctx, nir_intrinsic_instr *intr)
     case nir_intrinsic_load_alpha_to_coverage_enable_ir3:
        dst[0] = create_driver_param(ctx, IR3_DP_FS(alpha_to_coverage_enable));
        break;
@@ -63,10 +63,10 @@ index 5993957be45..7a157b6234d 100644
     case nir_intrinsic_load_frag_offset_ir3:
     case nir_intrinsic_load_gmem_frag_scale_ir3:
 diff --git a/src/freedreno/ir3/ir3_nir.c b/src/freedreno/ir3/ir3_nir.c
-index 9851ae18f90..5f66575cfc8 100644
+index 163e4460d22..cf8f8ce518b 100644
 --- a/src/freedreno/ir3/ir3_nir.c
 +++ b/src/freedreno/ir3/ir3_nir.c
-@@ -1890,6 +1890,9 @@ ir3_get_driver_param_info(const nir_shader *shader,
+@@ -1896,6 +1896,9 @@ ir3_get_driver_param_info(const nir_shader *shader,
     case nir_intrinsic_load_alpha_to_coverage_enable_ir3:
        param_info->offset = IR3_DP_FS(alpha_to_coverage_enable);
        break;
@@ -77,7 +77,7 @@ index 9851ae18f90..5f66575cfc8 100644
        /* Report the driver-param offset for the software-multiview path
         * (devices without HW multiview), where the view index is supplied as
 diff --git a/src/freedreno/ir3/ir3_shader.h b/src/freedreno/ir3/ir3_shader.h
-index 2d4a5377f1f..a55d2a3195d 100644
+index 2f1269bd1a6..45f9e856dcb 100644
 --- a/src/freedreno/ir3/ir3_shader.h
 +++ b/src/freedreno/ir3/ir3_shader.h
 @@ -109,7 +109,8 @@ struct ir3_driver_params_fs {
@@ -103,10 +103,10 @@ index a7832820a42..9f4094bb727 100644
    'tu_nir_lower_multiview.cc',
    'tu_nir_lower_ray_query.cc',
 diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
-index 099d548dc7c..cef6e4edc20 100644
+index 525cf6b82ce..d73c979a142 100644
 --- a/src/freedreno/vulkan/tu_cmd_buffer.cc
 +++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
-@@ -8483,7 +8483,8 @@ tu_emit_fdm_params(struct tu_cmd_buffer *cmd,
+@@ -8589,7 +8589,8 @@ tu_emit_fdm_params(struct tu_cmd_buffer *cmd,
     tu_cs_emit(cs, fs->fs.sample_shading ?
                cmd->vk.dynamic_graphics_state.ms.rasterization_samples : 1);
     tu_cs_emit(cs, cmd->vk.dynamic_graphics_state.ms.alpha_to_coverage_enable);
@@ -116,7 +116,7 @@ index 099d548dc7c..cef6e4edc20 100644
     tu_cs_emit(cs, 0);
  
     STATIC_ASSERT(IR3_DP_FS(frag_size) == IR3_DP_FS_DYNAMIC + 4);
-@@ -8737,7 +8738,13 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+@@ -8843,7 +8844,13 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
  
     /* Early exit if there is nothing to emit, saves CPU cycles */
     uint32_t dirty = cmd->state.dirty;
@@ -131,7 +131,7 @@ index 099d548dc7c..cef6e4edc20 100644
        return VK_SUCCESS;
  
     struct tu_tess_params *tess_params = &cmd->state.tess_params;
-@@ -8858,6 +8865,8 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
+@@ -8964,6 +8971,8 @@ tu6_draw_common(struct tu_cmd_buffer *cmd,
                     MESA_VK_DYNAMIC_MS_RASTERIZATION_SAMPLES) ||
         BITSET_TEST(cmd->vk.dynamic_graphics_state.dirty,
                     MESA_VK_DYNAMIC_MS_ALPHA_TO_COVERAGE_ENABLE) ||
@@ -141,10 +141,10 @@ index 099d548dc7c..cef6e4edc20 100644
        tu_emit_fs_params(cmd);
        dirty_fs_params = true;
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index e3cce8b562b..42b9689ca67 100644
+index 9ba28a485af..575b302355b 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -241,6 +241,8 @@ get_device_extensions(const struct tu_physical_device *device,
+@@ -248,6 +248,8 @@ get_device_extensions(const struct tu_physical_device *device,
        .KHR_external_semaphore = true,
        .KHR_external_semaphore_fd = true,
        .KHR_format_feature_flags2 = true,
@@ -153,7 +153,7 @@ index e3cce8b562b..42b9689ca67 100644
        .KHR_fragment_shading_rate = device->info->props.has_attachment_shading_rate,
        .KHR_get_memory_requirements2 = true,
        .KHR_global_priority = true,
-@@ -608,6 +610,9 @@ tu_get_features(struct tu_physical_device *pdevice,
+@@ -616,6 +618,9 @@ tu_get_features(struct tu_physical_device *pdevice,
     /* VK_KHR_dynamic_rendering_local_read */
     features->dynamicRenderingLocalRead = true;
  
@@ -163,7 +163,7 @@ index e3cce8b562b..42b9689ca67 100644
     /* VK_KHR_fragment_shading_rate */
     features->pipelineFragmentShadingRate = pdevice->info->props.has_attachment_shading_rate;
     features->primitiveFragmentShadingRate = pdevice->info->props.has_primitive_shading_rate;
-@@ -1362,6 +1367,9 @@ tu_get_properties(struct tu_physical_device *pdevice,
+@@ -1370,6 +1375,9 @@ tu_get_properties(struct tu_physical_device *pdevice,
     /* VK_KHR_compute_shader_derivatives */
     props->meshAndTaskShaderDerivatives = false;
  
@@ -737,10 +737,10 @@ index af09609c921..a24645e66a9 100644
           return "per-primitive fragment inputs do not fit in the user locations";
        for (unsigned j = first; j < span; j++) {
 diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
-index d3933059f36..ad7a6ae01c8 100644
+index 5eee3e8326d..cd05da5eb0b 100644
 --- a/src/freedreno/vulkan/tu_pipeline.cc
 +++ b/src/freedreno/vulkan/tu_pipeline.cc
-@@ -1799,6 +1799,105 @@ tu_graphics_shader_key_init(struct tu_pipeline_builder *builder,
+@@ -1810,6 +1810,105 @@ tu_graphics_shader_key_init(struct tu_pipeline_builder *builder,
     }
  }
  
@@ -846,7 +846,7 @@ index d3933059f36..ad7a6ae01c8 100644
  static VkResult
  tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
                                      struct tu_pipeline *pipeline)
-@@ -1849,6 +1948,9 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+@@ -1860,6 +1959,9 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
     if (task.stage_info && !mesh.stage_info)
        return vk_error(builder->device, VK_ERROR_UNKNOWN);
  
@@ -856,7 +856,7 @@ index d3933059f36..ad7a6ae01c8 100644
     if (mesh.stage_info)
        retain_nir = false;
  
-@@ -2054,9 +2156,7 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+@@ -2065,9 +2167,7 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
         * successful cache hit. If we only have a "partial" cache hit, then we
         * still need to recompile in order to get the NIR.
         */
@@ -867,8 +867,8 @@ index d3933059f36..ad7a6ae01c8 100644
           bool nir_application_cache_hit = false;
           nir_shaders =
              tu_nir_cache_lookup(builder->cache, &nir_blake3,
-@@ -2202,6 +2302,11 @@ done:
-       }
+@@ -2222,6 +2322,11 @@ done:
+       vk_pipeline_cache_object_ref(&shaders[MESA_SHADER_FRAGMENT]->base);
     }
  
 +   result = tu_link_bary_producer(builder, shaders, post_link_nir, keys,
@@ -880,10 +880,10 @@ index d3933059f36..ad7a6ae01c8 100644
        const struct ir3_shader_variant *vs =
           shaders[MESA_SHADER_VERTEX]->variant;
 diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
-index 363f5c9af5f..8eed38b4846 100644
+index 3f6fe43409f..ce416014395 100644
 --- a/src/freedreno/vulkan/tu_shader.cc
 +++ b/src/freedreno/vulkan/tu_shader.cc
-@@ -851,13 +851,16 @@ lower_intrinsic(nir_builder *b, nir_intrinsic_instr *instr,
+@@ -849,13 +849,16 @@ lower_intrinsic(nir_builder *b, nir_intrinsic_instr *instr,
        return true;
     }
     case nir_intrinsic_load_frag_invocation_count:
@@ -901,7 +901,7 @@ index 363f5c9af5f..8eed38b4846 100644
           IR3_DP_FS(alpha_to_coverage_enable);
        nir_def *result =
           ir3_load_driver_ubo(b, 1, &shader->const_state.fdm_ubo,
-@@ -3577,6 +3580,7 @@ tu_shader_cache_process_blob(IO &io, struct tu_shader *shader)
+@@ -3572,6 +3575,7 @@ tu_shader_cache_process_blob(IO &io, struct tu_shader *shader)
     io.u32(shader->view_mask);
     io.u8(shader->active_desc_sets);
     io.boolean(shader->per_layer_viewport);
@@ -909,7 +909,7 @@ index 363f5c9af5f..8eed38b4846 100644
  
     io.variant(shader->variant);
  
-@@ -3858,6 +3862,8 @@ tu_shader_create(struct tu_device *dev,
+@@ -3853,6 +3857,8 @@ tu_shader_create(struct tu_device *dev,
        return VK_ERROR_OUT_OF_HOST_MEMORY;
  
     shader->per_layer_viewport = info->per_layer_viewport;
@@ -918,7 +918,7 @@ index 363f5c9af5f..8eed38b4846 100644
  
     if (nir->info.stage == MESA_SHADER_FRAGMENT &&
         key->fdm_per_layer) {
-@@ -4134,9 +4140,14 @@ tu_compile_shaders(struct tu_device *device,
+@@ -4129,9 +4135,14 @@ tu_compile_shaders(struct tu_device *device,
     nir_shader *task_nir = NULL;
     uint32_t task_payload_size = 0;
     bool task_native_ok = true;
@@ -933,7 +933,7 @@ index 363f5c9af5f..8eed38b4846 100644
     for (mesa_shader_stage stage = MESA_SHADER_VERTEX; stage < MESA_SHADER_STAGES;
          stage = static_cast<mesa_shader_stage>(stage + 1)) {
        const VkPipelineShaderStageCreateInfo *stage_info = stage_infos[stage];
-@@ -4248,6 +4259,9 @@ tu_compile_shaders(struct tu_device *device,
+@@ -4243,6 +4254,9 @@ tu_compile_shaders(struct tu_device *device,
        mesh->feedback.duration += os_time_get_nano() - stage_start;
     }
  
@@ -943,7 +943,7 @@ index 363f5c9af5f..8eed38b4846 100644
     if (nir[MESA_SHADER_GEOMETRY])
        ir3_key.has_gs = true;
  
-@@ -4305,6 +4319,15 @@ tu_compile_shaders(struct tu_device *device,
+@@ -4300,6 +4314,15 @@ tu_compile_shaders(struct tu_device *device,
                       nir_var_shader_in | nir_var_shader_out);
           }
        }
@@ -959,7 +959,7 @@ index 363f5c9af5f..8eed38b4846 100644
     } else {
        tu_link_shaders(device, nir, MESA_SHADER_STAGES);
     }
-@@ -4319,6 +4342,40 @@ tu_compile_shaders(struct tu_device *device,
+@@ -4314,6 +4337,40 @@ tu_compile_shaders(struct tu_device *device,
        }
     }
  
@@ -1000,7 +1000,7 @@ index 363f5c9af5f..8eed38b4846 100644
     /* With pipelines, tessellation modes can be set on either shader, for
      * compatibility with HLSL and GLSL, and the driver is supposed to merge
      * them. Shader objects requires modes to be set on at least the TES except
-@@ -4461,7 +4518,7 @@ fail:
+@@ -4456,7 +4513,7 @@ fail:
  
     for (mesa_shader_stage stage = MESA_SHADER_VERTEX; stage < MESA_SHADER_STAGES;
          stage = static_cast<mesa_shader_stage>(stage + 1)) {
@@ -1078,7 +1078,7 @@ index 9be9056a206..4b2b8a80cac 100644
  tu_nir_mesh_layout(nir_shader *nir, struct tu_mesh_layout *layout,
                     uint32_t task_payload_size, bool want_native,
 diff --git a/src/freedreno/vulkan/tu_util.cc b/src/freedreno/vulkan/tu_util.cc
-index 26ac359c25e..8bb29c89e64 100644
+index 2f5a611ddcf..7cc81690dce 100644
 --- a/src/freedreno/vulkan/tu_util.cc
 +++ b/src/freedreno/vulkan/tu_util.cc
 @@ -63,6 +63,7 @@ static const struct debug_control tu_debug_options[] = {

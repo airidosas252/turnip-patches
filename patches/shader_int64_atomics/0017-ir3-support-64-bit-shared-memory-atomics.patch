@@ -1,7 +1,7 @@
-From bd741da1f7b8807bc743d46f644dc126fae03cbc Mon Sep 17 00:00:00 2001
+From bd0c657cb268595aed54a938164c691884dd8c76 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sat, 21 Nov 2026 10:16:03 +0200
-Subject: [PATCH 17/20] ir3: support 64-bit shared memory atomics
+Subject: [PATCH 17/33] ir3: support 64-bit shared memory atomics
 
 emit_intrinsic_atomic_shared() only knew about 32-bit atomics: it took the
 first component of the 64-bit operands and emitted a u32 atomic. For
@@ -20,10 +20,10 @@ new form, and make the disassembler print the type as u64 instead of u8.
  3 files changed, 25 insertions(+), 2 deletions(-)
 
 diff --git a/src/freedreno/ir3/ir3_compiler_nir.c b/src/freedreno/ir3/ir3_compiler_nir.c
-index 72a0f3c6def..cbb624b73c1 100644
+index 81849945b12..1522a494d52 100644
 --- a/src/freedreno/ir3/ir3_compiler_nir.c
 +++ b/src/freedreno/ir3/ir3_compiler_nir.c
-@@ -1467,6 +1467,7 @@ emit_intrinsic_atomic_shared(struct ir3_context *ctx, nir_intrinsic_instr *intr)
+@@ -1488,6 +1488,7 @@ emit_intrinsic_atomic_shared(struct ir3_context *ctx, nir_intrinsic_instr *intr)
     struct ir3_builder *b = &ctx->build;
     struct ir3_instruction *atomic, *src0, *src1;
     type_t type = TYPE_U32;
@@ -31,7 +31,7 @@ index 72a0f3c6def..cbb624b73c1 100644
  
     src0 = ir3_get_src(ctx, &intr->src[0])[0]; /* offset */
     src1 = ir3_get_src(ctx, &intr->src[1])[0]; /* value */
-@@ -1510,6 +1511,11 @@ emit_intrinsic_atomic_shared(struct ir3_context *ctx, nir_intrinsic_instr *intr)
+@@ -1531,6 +1532,11 @@ emit_intrinsic_atomic_shared(struct ir3_context *ctx, nir_intrinsic_instr *intr)
        UNREACHABLE("boo");
     }
  
@@ -43,7 +43,7 @@ index 72a0f3c6def..cbb624b73c1 100644
     atomic->cat6.iim_val = 1;
     atomic->cat6.d = 1;
     atomic->cat6.type = type;
-@@ -1519,7 +1525,7 @@ emit_intrinsic_atomic_shared(struct ir3_context *ctx, nir_intrinsic_instr *intr)
+@@ -1540,7 +1546,7 @@ emit_intrinsic_atomic_shared(struct ir3_context *ctx, nir_intrinsic_instr *intr)
     /* even if nothing consume the result, we can't DCE the instruction: */
     array_insert(ctx->block, ctx->block->keeps, atomic);
  
@@ -53,10 +53,10 @@ index 72a0f3c6def..cbb624b73c1 100644
  
  static void
 diff --git a/src/freedreno/ir3/ir3_validate.c b/src/freedreno/ir3/ir3_validate.c
-index ed373954c95..b442040801c 100644
+index 3a62280f531..099b33a8796 100644
 --- a/src/freedreno/ir3/ir3_validate.c
 +++ b/src/freedreno/ir3/ir3_validate.c
-@@ -567,6 +567,23 @@ validate_instr(struct ir3_validate_ctx *ctx, struct ir3_instruction *instr)
+@@ -573,6 +573,23 @@ validate_instr(struct ir3_validate_ctx *ctx, struct ir3_instruction *instr)
           validate_assert(ctx, !(instr->srcs[0]->flags & IR3_REG_HALF));
           validate_assert(ctx, !(instr->srcs[1]->flags & IR3_REG_HALF));
           break;

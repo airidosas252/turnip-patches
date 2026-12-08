@@ -1,7 +1,7 @@
-From bee340efa022ef3867489e264eae2f73654efc73 Mon Sep 17 00:00:00 2001
+From d24a38d7a29e1d50dec1616c22ed5e216ffbbd98 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Thu, 22 Oct 2026 20:29:46 +0300
-Subject: [PATCH 03/20] ir3, tu: Emulate 32-wide subgroups on A8XX
+Subject: [PATCH 03/33] ir3, tu: Emulate 32-wide subgroups on A8XX
 
 A8XX only runs 64-wide waves, but D3D12 shaders can require
 [WaveSize(32)], which vkd3d-proton maps to requiredSubgroupSize = 32.
@@ -320,10 +320,10 @@ index c3542897556..29bc84d740f 100644
 +   return true;
 +}
 diff --git a/src/freedreno/ir3/ir3_nir.c b/src/freedreno/ir3/ir3_nir.c
-index 5f66575cfc8..74ef6ebfb4b 100644
+index cf8f8ce518b..1d71ce4e297 100644
 --- a/src/freedreno/ir3/ir3_nir.c
 +++ b/src/freedreno/ir3/ir3_nir.c
-@@ -1094,6 +1094,9 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
+@@ -1093,6 +1093,9 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
         * it here. Beyond this point nir_intrinsic_load_subgroup_size will return
         * the "real" subgroup size.
         */
@@ -333,7 +333,7 @@ index 5f66575cfc8..74ef6ebfb4b 100644
        unsigned subgroup_size = 0, max_subgroup_size = 0;
        ir3_shader_get_subgroup_size(compiler, &shader->options, s->info.stage,
                                     &subgroup_size, &max_subgroup_size);
-@@ -1110,7 +1113,9 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
+@@ -1109,7 +1112,9 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
              .lower_read_invocation_to_cond = true,
              .lower_shuffle = !compiler->has_shfl,
              .lower_relative_shuffle = !compiler->has_shfl,
@@ -344,7 +344,7 @@ index 5f66575cfc8..74ef6ebfb4b 100644
              .lower_rotate_clustered_to_shuffle = true,
              .lower_inverse_ballot = true,
              .lower_quad_vote = true,
-@@ -1125,7 +1130,8 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
+@@ -1124,7 +1129,8 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
           options.lower_vote_trivial = true;
        }
  
@@ -367,10 +367,10 @@ index 2bb0956a4ed..a7f73b33fd1 100644
  
  nir_def *ir3_get_shared_driver_ubo(nir_builder *b,
 diff --git a/src/freedreno/ir3/ir3_shader.c b/src/freedreno/ir3/ir3_shader.c
-index f4be22d53e5..b6381a587b0 100644
+index c0f2d4c388e..d9f74a0748d 100644
 --- a/src/freedreno/ir3/ir3_shader.c
 +++ b/src/freedreno/ir3/ir3_shader.c
-@@ -1011,6 +1011,15 @@ ir3_shader_from_nir(struct ir3_compiler *compiler, nir_shader *nir,
+@@ -1021,6 +1021,15 @@ ir3_shader_from_nir(struct ir3_compiler *compiler, nir_shader *nir,
     shader->options = *options;
     shader->nir = nir;
  
@@ -386,7 +386,7 @@ index f4be22d53e5..b6381a587b0 100644
     ir3_disk_cache_init_shader_key(compiler, shader);
  
     ir3_setup_used_key(shader);
-@@ -1386,6 +1395,8 @@ ir3_shader_get_subgroup_size(const struct ir3_compiler *compiler,
+@@ -1396,6 +1405,8 @@ ir3_shader_get_subgroup_size(const struct ir3_compiler *compiler,
     switch (options->api_wavesize) {
     case IR3_SINGLE_ONLY:
        *subgroup_size = *max_subgroup_size = compiler->info->threadsize_base;
@@ -396,7 +396,7 @@ index f4be22d53e5..b6381a587b0 100644
     case IR3_DOUBLE_ONLY:
        *subgroup_size = *max_subgroup_size = compiler->info->threadsize_base * 2;
 diff --git a/src/freedreno/ir3/ir3_shader.h b/src/freedreno/ir3/ir3_shader.h
-index a55d2a3195d..2cf18ed4683 100644
+index 45f9e856dcb..4e88c47f385 100644
 --- a/src/freedreno/ir3/ir3_shader.h
 +++ b/src/freedreno/ir3/ir3_shader.h
 @@ -606,6 +606,8 @@ struct ir3_shader_options {
@@ -409,10 +409,10 @@ index a55d2a3195d..2cf18ed4683 100644
  
     uint32_t push_consts_base;
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index 42b9689ca67..70ba88d447c 100644
+index 575b302355b..dbc5b1cf8d3 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -199,6 +199,13 @@ tu_subgroup_size(const struct tu_physical_device *device)
+@@ -206,6 +206,13 @@ tu_subgroup_size(const struct tu_physical_device *device)
            (device->expose_double_threadsize ? 2 : 1);
  }
  
@@ -426,7 +426,7 @@ index 42b9689ca67..70ba88d447c 100644
  static void
  get_device_extensions(const struct tu_physical_device *device,
                        struct vk_device_extension_table *ext)
-@@ -1001,6 +1008,10 @@ tu_get_physical_device_properties_1_1(struct tu_physical_device *pdevice,
+@@ -1009,6 +1016,10 @@ tu_get_physical_device_properties_1_1(struct tu_physical_device *pdevice,
                                      VK_SUBGROUP_FEATURE_ARITHMETIC_BIT;
     if (pdevice->info->props.has_getfiberid) {
        p->subgroupSupportedStages |= VK_SHADER_STAGE_ALL_GRAPHICS;
@@ -437,7 +437,7 @@ index 42b9689ca67..70ba88d447c 100644
        p->subgroupSupportedOperations |= VK_SUBGROUP_FEATURE_QUAD_BIT;
     }
     p->subgroupQuadOperationsInAllStages = pdevice->info->props.has_getfiberid;
-@@ -1124,18 +1135,28 @@ static void
+@@ -1132,18 +1143,28 @@ static void
  tu_get_physical_device_properties_1_3(struct tu_physical_device *pdevice,
                                        struct vk_properties *p)
  {
@@ -473,10 +473,10 @@ index 42b9689ca67..70ba88d447c 100644
     p->maxInlineUniformBlockSize = MAX_INLINE_UBO_RANGE;
     p->maxPerStageDescriptorInlineUniformBlocks = MAX_INLINE_UBOS;
 diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
-index 8eed38b4846..a3d4a3fbd73 100644
+index ce416014395..32a2e7cb45d 100644
 --- a/src/freedreno/vulkan/tu_shader.cc
 +++ b/src/freedreno/vulkan/tu_shader.cc
-@@ -3927,6 +3927,7 @@ tu_shader_create(struct tu_device *dev,
+@@ -3922,6 +3922,7 @@ tu_shader_create(struct tu_device *dev,
     const struct ir3_shader_options options = {
        .api_wavesize = key->api_wavesize,
        .real_wavesize = key->real_wavesize,
@@ -484,7 +484,7 @@ index 8eed38b4846..a3d4a3fbd73 100644
        .push_consts_type = shader->const_state.push_consts.type,
        .push_consts_base = shader->const_state.push_consts.lo_dwords,
        .push_consts_dwords = shader->const_state.push_consts.dwords,
-@@ -4537,6 +4538,15 @@ tu_shader_key_subgroup_size(struct tu_shader_key *key,
+@@ -4532,6 +4533,15 @@ tu_shader_key_subgroup_size(struct tu_shader_key *key,
                              struct tu_device *dev)
  {
     enum ir3_wavesize_option api_wavesize, real_wavesize;

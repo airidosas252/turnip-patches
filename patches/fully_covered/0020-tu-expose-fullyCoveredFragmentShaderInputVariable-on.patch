@@ -1,7 +1,7 @@
-From 1cd6e7928899aff7e4efa4950d77267aa2025343 Mon Sep 17 00:00:00 2001
+From 24e82b31ea75fd7ff214998c4cd8e0b12caec8d6 Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sat, 21 Nov 2026 10:16:08 +0200
-Subject: [PATCH 20/20] tu: expose fullyCoveredFragmentShaderInputVariable on
+Subject: [PATCH 20/33] tu: expose fullyCoveredFragmentShaderInputVariable on
  A8XX
 
 With inner conservative rasterization (INNERCONSERVATIVERASEN in
@@ -24,10 +24,10 @@ proprietary driver.
  4 files changed, 34 insertions(+), 4 deletions(-)
 
 diff --git a/src/freedreno/ir3/ir3_compiler_nir.c b/src/freedreno/ir3/ir3_compiler_nir.c
-index cbb624b73c1..b937e491754 100644
+index 1522a494d52..046e2ee606b 100644
 --- a/src/freedreno/ir3/ir3_compiler_nir.c
 +++ b/src/freedreno/ir3/ir3_compiler_nir.c
-@@ -3052,12 +3052,23 @@ emit_intrinsic(struct ir3_context *ctx, nir_intrinsic_instr *intr)
+@@ -3073,12 +3073,23 @@ emit_intrinsic(struct ir3_context *ctx, nir_intrinsic_instr *intr)
        dst[0] = ir3_COV(b, ctx->samp_id, TYPE_U16, TYPE_U32);
        break;
     case nir_intrinsic_load_sample_mask_in:
@@ -53,7 +53,7 @@ index cbb624b73c1..b937e491754 100644
     case nir_intrinsic_load_user_clip_plane:
        idx = nir_intrinsic_ucp_id(intr);
 diff --git a/src/freedreno/ir3/ir3_shader.h b/src/freedreno/ir3/ir3_shader.h
-index a9eb53e080c..ff84ce3389f 100644
+index 06fc2d5ac41..d7f70ac00e7 100644
 --- a/src/freedreno/ir3/ir3_shader.h
 +++ b/src/freedreno/ir3/ir3_shader.h
 @@ -824,6 +824,7 @@ struct ir3_shader_variant {
@@ -65,10 +65,10 @@ index a9eb53e080c..ff84ce3389f 100644
     /* sum of input components (scalar).  For frag shaders, it only counts
      * the varying inputs:
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index 0fd188e219d..26b05ec9186 100644
+index 8f6ac3b40a6..01d630b001b 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -1750,7 +1750,8 @@ tu_get_properties(struct tu_physical_device *pdevice,
+@@ -1758,7 +1758,8 @@ tu_get_properties(struct tu_physical_device *pdevice,
     props->conservativePointAndLineRasterization = false;
     props->degenerateTrianglesRasterized = true;
     props->degenerateLinesRasterized = false;
@@ -79,10 +79,10 @@ index 0fd188e219d..26b05ec9186 100644
  
     /* VK_EXT_fragment_density_map_offset */
 diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
-index b173bcf16f2..9f1daedf579 100644
+index 81d55b29922..9961a16e48e 100644
 --- a/src/freedreno/vulkan/tu_pipeline.cc
 +++ b/src/freedreno/vulkan/tu_pipeline.cc
-@@ -3782,6 +3782,7 @@ tu6_rast_size(struct tu_device *dev,
+@@ -3802,6 +3802,7 @@ tu6_rast_size(struct tu_device *dev,
                bool multiview,
                bool per_view_viewport,
                bool disable_fs,
@@ -90,7 +90,7 @@ index b173bcf16f2..9f1daedf579 100644
                bool fdm)
  {
     if (CHIP == A6XX && dev->physical_device->info->props.is_a702) {
-@@ -3801,6 +3802,7 @@ tu6_emit_rast(struct tu_cs *cs,
+@@ -3821,6 +3822,7 @@ tu6_emit_rast(struct tu_cs *cs,
                bool multiview,
                bool per_view_viewport,
                bool disable_fs,
@@ -98,7 +98,7 @@ index b173bcf16f2..9f1daedf579 100644
                bool fdm)
  {
     enum a5xx_line_mode line_mode =
-@@ -3867,6 +3869,12 @@ tu6_emit_rast(struct tu_cs *cs,
+@@ -3887,6 +3889,12 @@ tu6_emit_rast(struct tu_cs *cs,
        bool conservative_ras_en =
           rs->conservative_mode ==
           VK_CONSERVATIVE_RASTERIZATION_MODE_OVERESTIMATE_EXT;
@@ -111,7 +111,7 @@ index b173bcf16f2..9f1daedf579 100644
        /* This is important to get D/S only draw calls to bypass invoking
         * the fragment shader. The public documentation for Adreno states:
         *  "Hint the driver to engage Fast-Z by using an empty fragment
-@@ -3879,7 +3887,8 @@ tu6_emit_rast(struct tu_cs *cs,
+@@ -3899,7 +3907,8 @@ tu6_emit_rast(struct tu_cs *cs,
              .fs_disable = disable_fs,
              .raster_mode = TYPE_TILED,
              .raster_direction = LR_TB,
@@ -121,7 +121,7 @@ index b173bcf16f2..9f1daedf579 100644
  
        if (CHIP >= A7XX) {
           tu_cs_emit_regs(cs, GRAS_SU_RENDER_CNTL(CHIP, .fs_disable = disable_fs));
-@@ -3906,7 +3915,10 @@ tu6_emit_rast(struct tu_cs *cs,
+@@ -3926,7 +3935,10 @@ tu6_emit_rast(struct tu_cs *cs,
              FULL_PIXEL_SHIFT : HALF_PIXEL_SHIFT) : NO_SHIFT;
        tu_cs_emit_regs(cs, GRAS_SU_CONSERVATIVE_RAS_CNTL(CHIP,
              .conservativerasen = conservative_ras_en,
@@ -133,7 +133,7 @@ index b173bcf16f2..9f1daedf579 100644
  
        /* When FDM is enabled fragment's sample locations differ between full-size binning
         * and non-identity FDM tiles, thus a small primitive that only covers a single sample
-@@ -4377,6 +4389,8 @@ tu_pipeline_builder_emit_state(struct tu_pipeline_builder *builder,
+@@ -4397,6 +4409,8 @@ tu_pipeline_builder_emit_state(struct tu_pipeline_builder *builder,
                        builder->device->physical_device->info->props.has_hw_multiview,
                     pipeline->program.per_view_viewport,
                     pipeline->disable_fs.disable_fs,
@@ -142,7 +142,7 @@ index b173bcf16f2..9f1daedf579 100644
                     builder->fragment_density_map);
     DRAW_STATE_COND(ds, TU_DYNAMIC_STATE_DS,
                attachments_valid,
-@@ -4646,12 +4660,15 @@ tu_emit_draw_state(struct tu_cmd_buffer *cmd)
+@@ -4666,12 +4680,15 @@ tu_emit_draw_state(struct tu_cmd_buffer *cmd)
                     cmd->state.dirty & (TU_CMD_DIRTY_SUBPASS |
                                         TU_CMD_DIRTY_FDM |
                                         TU_CMD_DIRTY_PER_VIEW_VIEWPORT |

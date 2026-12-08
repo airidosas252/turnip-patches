@@ -1,7 +1,7 @@
-From d83dc146063e83ddaedeb48050de5e70f707dde3 Mon Sep 17 00:00:00 2001
+From e8507d9e853314c75194b455db8590643338e83b Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sat, 21 Nov 2026 10:16:03 +0200
-Subject: [PATCH 18/20] tu: expose shaderSharedInt64Atomics on A8XX
+Subject: [PATCH 18/33] tu: expose shaderSharedInt64Atomics on A8XX
 
 64-bit shared memory atomics are now emitted correctly. Only enable them
 on A8XX where this was tested.
@@ -10,10 +10,10 @@ on A8XX where this was tested.
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index dec2cff6d1b..0fd188e219d 100644
+index 86cece3c95c..8f6ac3b40a6 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -543,7 +543,8 @@ tu_get_features(struct tu_physical_device *pdevice,
+@@ -551,7 +551,8 @@ tu_get_features(struct tu_physical_device *pdevice,
     features->storagePushConstant8                = true;
     features->shaderBufferInt64Atomics =
        pdevice->info->props.has_64b_ssbo_atomics;

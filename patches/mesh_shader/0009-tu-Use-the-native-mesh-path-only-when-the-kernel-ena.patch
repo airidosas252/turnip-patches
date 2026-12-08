@@ -1,7 +1,7 @@
-From 3cbe2f9792b66656805b4d544dc317c532c9ba22 Mon Sep 17 00:00:00 2001
+From ce325a391d10609174f38857f8617400a25bb08a Mon Sep 17 00:00:00 2001
 From: airidosas252 <airidaslideikis@gmail.com>
 Date: Sun, 25 Oct 2026 17:41:03 +0200
-Subject: [PATCH 09/20] tu: Use the native mesh path only when the kernel
+Subject: [PATCH 09/33] tu: Use the native mesh path only when the kernel
  enabled the AQE
 
 The native A8XX mesh path hands the 0x7a packet to the AQE. msm loads
@@ -20,10 +20,10 @@ kernel reports no AQE. KGSL always loads the AQE on A8XX.
  6 files changed, 18 insertions(+), 8 deletions(-)
 
 diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
-index 8493bbb22a2..cb64a5ec168 100644
+index b417de9b923..c0c47040ed5 100644
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -837,10 +837,10 @@ tu_get_features(struct tu_physical_device *pdevice,
+@@ -845,10 +845,10 @@ tu_get_features(struct tu_physical_device *pdevice,
  
     features->meshShader = true;
     features->taskShader = true;
@@ -36,7 +36,7 @@ index 8493bbb22a2..cb64a5ec168 100644
  
     /* VK_EXT_multi_draw */
     features->multiDraw = true;
-@@ -1386,7 +1386,7 @@ tu_get_properties(struct tu_physical_device *pdevice,
+@@ -1394,7 +1394,7 @@ tu_get_properties(struct tu_physical_device *pdevice,
     tu_get_physical_device_properties_1_3(pdevice, props);
  
     /* VK_KHR_compute_shader_derivatives */
@@ -45,7 +45,7 @@ index 8493bbb22a2..cb64a5ec168 100644
  
     /* VK_KHR_fragment_shader_barycentric */
     props->triStripVertexOrderIndependentOfProvokingVertex = false;
-@@ -1520,7 +1520,7 @@ tu_get_properties(struct tu_physical_device *pdevice,
+@@ -1528,7 +1528,7 @@ tu_get_properties(struct tu_physical_device *pdevice,
     props->maxMeshOutputPrimitives = 256;
     props->maxMeshOutputLayers = 8;
     props->maxMeshMultiviewViewCount =
@@ -54,7 +54,7 @@ index 8493bbb22a2..cb64a5ec168 100644
     props->meshOutputPerVertexGranularity = 1;
     props->meshOutputPerPrimitiveGranularity = 1;
     props->maxPreferredTaskWorkGroupInvocations = pdevice->info->threadsize_base;
-@@ -1797,6 +1797,11 @@ tu_physical_device_init(struct tu_physical_device *device,
+@@ -1806,6 +1806,11 @@ tu_physical_device_init(struct tu_physical_device *device,
     const struct fd_dev_info info = fd_dev_info(&device->dev_id);
     assert(info.chip);
  
@@ -67,10 +67,10 @@ index 8493bbb22a2..cb64a5ec168 100644
      * to avoid confusion when apps don't work.
      */
 diff --git a/src/freedreno/vulkan/tu_device.h b/src/freedreno/vulkan/tu_device.h
-index ea183e9b2e4..704d83daa01 100644
+index 8cda224d595..184cdc38c72 100644
 --- a/src/freedreno/vulkan/tu_device.h
 +++ b/src/freedreno/vulkan/tu_device.h
-@@ -130,6 +130,8 @@ struct tu_physical_device
+@@ -123,6 +123,8 @@ struct tu_physical_device
  
     bool has_set_iova;
     bool has_raytracing;
@@ -80,10 +80,10 @@ index ea183e9b2e4..704d83daa01 100644
     /* Whether a sparse queue can be created. */
     bool has_sparse;
 diff --git a/src/freedreno/vulkan/tu_knl_drm_msm.cc b/src/freedreno/vulkan/tu_knl_drm_msm.cc
-index fe0ec293e31..2f511f65aac 100644
+index 83af77fce29..505a0561703 100644
 --- a/src/freedreno/vulkan/tu_knl_drm_msm.cc
 +++ b/src/freedreno/vulkan/tu_knl_drm_msm.cc
-@@ -1404,6 +1404,7 @@ tu_knl_drm_msm_load(struct tu_instance *instance,
+@@ -1405,6 +1405,7 @@ tu_knl_drm_msm_load(struct tu_instance *instance,
     device->has_raytracing = tu_drm_get_param_or(fd, MSM_PARAM_RAYTRACING, &val, false);
     device->has_sparse_prr = tu_drm_get_param_or(fd, MSM_PARAM_HAS_PRR, &val, false);
     device->has_gpu_timestamp = true;
@@ -92,22 +92,22 @@ index fe0ec293e31..2f511f65aac 100644
     device->has_preemption = msm_common_has_preemption(device->local_fd, device->submitqueue_priority_count / 2);
  
 diff --git a/src/freedreno/vulkan/tu_knl_kgsl.cc b/src/freedreno/vulkan/tu_knl_kgsl.cc
-index eea3bc0f851..1a35a02d7e5 100644
+index 94da076ddfa..fee653b13aa 100644
 --- a/src/freedreno/vulkan/tu_knl_kgsl.cc
 +++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
-@@ -2256,6 +2256,7 @@ tu_knl_kgsl_load(struct tu_instance *instance, int fd)
+@@ -2320,6 +2320,7 @@ tu_knl_kgsl_load(struct tu_instance *instance, int fd)
  
     device->has_sparse = kgsl_is_virtual_bo_supported(fd);
     device->has_sparse_prr = device->has_sparse;
 +   device->has_aqe = true;
     device->has_lazy_bos = device->has_sparse;
-    get_kgsl_prop(fd, KGSL_PROP_GPU_VA64_SIZE, &device->va_size,
-                  sizeof(device->va_size));
+    if (get_kgsl_prop(fd, KGSL_PROP_GPU_VA64_SIZE, &device->va_size, sizeof(device->va_size)) != VK_SUCCESS &&
+        device->has_sparse) {
 diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
-index ed5f063c62f..8e6abd2e214 100644
+index b2cda8f5787..d3b54066a37 100644
 --- a/src/freedreno/vulkan/tu_pipeline.cc
 +++ b/src/freedreno/vulkan/tu_pipeline.cc
-@@ -1589,7 +1589,8 @@ tu_hash_shaders(unsigned char *hash,
+@@ -1600,7 +1600,8 @@ tu_hash_shaders(unsigned char *hash,
                  const struct tu_shader_key *keys,
                  VkGraphicsPipelineLibraryFlagsEXT state,
                  const struct tu_mesh_shader *mesh,
@@ -117,7 +117,7 @@ index ed5f063c62f..8e6abd2e214 100644
  {
     blake3_hasher ctx;
  
-@@ -1604,7 +1605,6 @@ tu_hash_shaders(unsigned char *hash,
+@@ -1615,7 +1616,6 @@ tu_hash_shaders(unsigned char *hash,
        }
     }
     if (mesh->stage_info) {
@@ -125,7 +125,7 @@ index ed5f063c62f..8e6abd2e214 100644
        _mesa_blake3_update(&ctx, &mesh_native, sizeof(mesh_native));
        tu_hash_stage(&ctx, pipeline_flags, mesh->stage_info, NULL, &mesh->key);
     }
-@@ -2179,7 +2179,8 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
+@@ -2190,7 +2190,8 @@ tu_pipeline_builder_compile_shaders(struct tu_pipeline_builder *builder,
  
     unsigned char pipeline_blake3[BLAKE3_KEY_LEN];
     tu_hash_shaders(pipeline_blake3, builder->create_flags, stage_infos, nir,
@@ -136,10 +136,10 @@ index ed5f063c62f..8e6abd2e214 100644
     unsigned char nir_blake3[BLAKE3_KEY_LEN + 1];
     memcpy(nir_blake3, pipeline_blake3, sizeof(pipeline_blake3));
 diff --git a/src/freedreno/vulkan/tu_shader.cc b/src/freedreno/vulkan/tu_shader.cc
-index 93ae02ac5e3..10c0390f209 100644
+index f61509ee46a..a881ce11988 100644
 --- a/src/freedreno/vulkan/tu_shader.cc
 +++ b/src/freedreno/vulkan/tu_shader.cc
-@@ -4240,7 +4240,7 @@ tu_compile_shaders(struct tu_device *device,
+@@ -4235,7 +4235,7 @@ tu_compile_shaders(struct tu_device *device,
        }
  
        tu_nir_mesh_layout(mesh_nir, &mesh->layout, task_payload_size,
